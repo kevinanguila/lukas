@@ -1,5 +1,5 @@
 // Estado de la app, persistencia local y cálculos.
-import { seedState, seedCategories, seedRecurring, V1_MAP, SEED_VERSION } from './seed.js';
+import { seedState, seedCategories, seedRecurring, V1_MAP, SEED_VERSION, NEQUI_ITEMS } from './seed.js';
 import { periodOf, todayISO, dueDateIn, daysBetween } from './dates.js';
 
 const KEY = 'lukas.v1';
@@ -38,6 +38,18 @@ function migrate(s) {
     });
     s.categories = seedCategories();
     s.learned = {};
+    s.version = 2;
+  }
+  // v2 → v3: NU es la principal; Nequi solo pateos, iCloud, HBO y colchón
+  if (s.version < 3) {
+    for (const r of s.recurring) {
+      if (r.account === 'nequi' && !NEQUI_ITEMS.includes(r.id)) r.account = 'nu';
+      if (r.id === 'r_internet' && r.name === 'Internet') r.name = 'Internet (Movistar hogar)';
+    }
+    const roles = { nu: base.accounts[0].role, nequi: base.accounts[1].role, bancolombia: base.accounts[2].role };
+    for (const a of s.accounts) if (roles[a.id]) a.role = roles[a.id];
+    const inet = s.categories.find((c) => c.id === 'hogar')?.items?.find((i) => i.id === 'internet');
+    if (inet && !inet.keywords.includes('movistar')) inet.keywords.push('movistar', 'movistar hogar');
     s.version = SEED_VERSION;
   }
   return s;

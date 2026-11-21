@@ -30,14 +30,16 @@ export function openPayday(opts = {}) {
   let step = 1;
   const s = sheet('', { tall: true });
 
-  const nequiNeed = () => st.commitmentsFor('nequi') + S.settings.disponible;
+  const dispNU = () => ((S.settings.disponibleAccount || 'nu') === 'nu' ? S.settings.disponible : 0);
+  // Giro a Nequi: lo que falte para volver al colchón (o compromisos + Disponible si el Disponible vive en Nequi)
+  const nequiNeed = () => (dispNU() ? Math.max(0, (S.settings.nequiTarget || 0) - Math.max(0, st.balance('nequi'))) : st.commitmentsFor('nequi') + S.settings.disponible);
   const capsNU = () => st.allItems().filter(({ cat, item }) => cat.block === 'gastos' && item.cap && (item.account || 'nu') === 'nu').reduce((a, { item }) => a + item.cap, 0);
   const main = () => S.pockets.find((x) => x.main && !x.archived);
   const others = () => S.pockets.filter((x) => !x.main && !x.archived && x.account === 'nu');
   const compNU = () => st.commitmentsFor('nu');
   const recvName = () => st.account(data.recv)?.name || 'NU';
   const keep = () => (data.recv === 'nu' ? 0 : data.keep);
-  const absorber = () => data.cop - data.giro - keep() - capsNU() - compNU() - Object.entries(data.pockets).reduce((a, [pid, v]) => a + (st.pocket(pid) && !st.pocket(pid).archived && !st.pocket(pid).main ? v : 0), 0);
+  const absorber = () => data.cop - data.giro - keep() - capsNU() - compNU() - dispNU() - Object.entries(data.pockets).reduce((a, [pid, v]) => a + (st.pocket(pid) && !st.pocket(pid).archived && !st.pocket(pid).main ? v : 0), 0);
 
   // Sobrantes del periodo anterior: bolsillos que se renuevan cada mes
   const prev = prevPeriod(p);
@@ -143,16 +145,19 @@ export function openPayday(opts = {}) {
 
         <div class="section-title" style="margin-top:8px"><h2><span class="dot" style="background:#00a1b3"></span> A Nequi.</h2></div>
         <article class="card">
-          <div class="row between small"><span class="muted">Compromisos por Nequi</span><span class="num">${fmt(st.commitmentsFor('nequi'))}</span></div>
-          <div class="row between small mt8"><span class="muted">Disponible</span><span class="num">${fmt(S.settings.disponible)}</span></div>
+          ${dispNU() ? `<div class="row between small"><span class="muted">Colchón que quieres en Nequi</span><span class="num">${fmt(S.settings.nequiTarget || 0)}</span></div>
+          <div class="row between small mt8"><span class="muted">Nequi tiene hoy</span><span class="num">${fmt(nequiNow)}</span></div>
+          <p class="tiny muted" style="margin:6px 0 0">Ahí salen pateos, iCloud y HBO (${fmt(st.commitmentsFor('nequi'))} al mes) y el efectivo.</p>` : `<div class="row between small"><span class="muted">Compromisos por Nequi</span><span class="num">${fmt(st.commitmentsFor('nequi'))}</span></div>
+          <div class="row between small mt8"><span class="muted">Disponible</span><span class="num">${fmt(S.settings.disponible)}</span></div>`}
           <div class="field mt12" style="background:var(--fog)"><label>Giro único ${esc(recvName())} → Nequi</label><input inputmode="numeric" data-amount="COP" id="giro" value="${formatInput(String(data.giro))}"/></div>
-          ${nequiNow > 0 ? `<button class="link mt8" id="minusNequi">Nequi ya tiene ${fmt(nequiNow)}: restarlo del giro</button>` : ''}
+          ${nequiNow > 0 && !dispNU() ? `<button class="link mt8" id="minusNequi">Nequi ya tiene ${fmt(nequiNow)}: restarlo del giro</button>` : ''}
         </article>
 
         <div class="section-title"><h2><span class="dot" style="background:#8668ff"></span> Se queda en NU.</h2></div>
         <article class="card">
           ${compNU() ? `<div class="row between small"><span class="muted">Compromisos desde NU</span><span class="num">${fmt(compNU())}</span></div>` : ''}
           <div class="row between small ${compNU() ? 'mt8' : ''}"><span class="muted">Gastos con tope (gasolina, lavada, mercado, imprevistos)</span><span class="num">${fmt(capsNU())}</span></div>
+          ${dispNU() ? `<div class="row between small mt8"><span class="muted">🟢 Disponible (tu plata sin culpa)</span><span class="num">${fmt(dispNU())}</span></div>` : ''}
           ${others().map((x) => `<div class="field mt8" style="background:var(--fog)"><label>${x.emoji} ${esc(x.name)}${x.target ? ` · meta ${fmtShort(x.target)}, lleva ${fmtShort(st.pocketBalance(x.id))}` : ''}</label><input inputmode="numeric" data-amount="COP" data-pk="${x.id}" value="${data.pockets[x.id] ? formatInput(String(data.pockets[x.id])) : ''}" placeholder="0"/></div>`).join('')}
           ${m ? `<div class="row between mt12" style="padding-top:10px;border-top:1px solid var(--pebble)"><span><strong>${m.emoji} ${esc(m.name)}</strong><br><span class="tiny muted">Recibe lo que quede</span></span><strong class="num h3" id="rest" style="color:${rest < 0 ? 'var(--ring-orange)' : 'var(--ink)'}">${fmt(rest)}</strong></div>` : ''}
         </article>

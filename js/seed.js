@@ -11,7 +11,10 @@ export const BLOCKS = {
   disp: { id: 'disp', name: 'Disponible', short: 'Disponible', color: 'var(--ring-teal)', hint: 'Tu plata sin culpa' },
 };
 
-export const SEED_VERSION = 2;
+export const SEED_VERSION = 3;
+
+// v3: NU es la cuenta principal (exenta de 4x1000). Nequi: pateos, iCloud, HBO y un colchón fijo.
+export const NEQUI_ITEMS = ['r_pateos', 'r_icloud', 'r_hbo'];
 
 const it = (id, name, emoji, keywords, extra = {}) => ({ id, name, emoji, keywords, ...extra });
 const cat = (id, name, block, emoji, items, extra = {}) => ({ id, name, block, emoji, items, keywords: [], ...extra });
@@ -33,7 +36,7 @@ export function seedCategories() {
       it('aseo_personal', 'Aseo personal', '🧴', ['desodorante', 'shampoo', 'champu', 'champú', 'crema', 'perfume', 'colonia', 'cuchilla', 'afeitar', 'jabon de baño', 'cepillo', 'crema dental']),
     ]),
     cat('hogar', 'Hogar y servicios', 'comp', '🏠', [
-      it('internet', 'Internet', '🌐', ['internet', 'wifi', 'fibra', 'claro hogar', 'tigo']),
+      it('internet', 'Internet', '🌐', ['internet', 'wifi', 'fibra', 'movistar', 'movistar hogar', 'claro hogar', 'tigo']),
       it('gas', 'Gas', '🔥', ['gas', 'gases', 'recibo del gas']),
       it('celular', 'Celular', '📱', ['celular', 'plan del cel', 'plan', 'datos', 'recarga', 'minutos']),
       it('servicios', 'Luz y agua', '💡', ['luz', 'agua', 'energia', 'energía', 'air-e', 'aire', 'triple a', 'acueducto', 'servicios', 'recibo']),
@@ -103,17 +106,17 @@ export function seedRecurring() {
   return [
     { id: 'r_pension', name: 'Pensión', amount: 280000, account: 'nu', category: 'seguridad', item: 'pension', day: null, active: false, note: 'En pausa por ahora' },
     { id: 'r_pateos', name: 'Pateos', amount: 104000, account: 'nequi', category: 'transporte', item: 'pateos', day: null, active: true, note: '~2 por semana × $12.000' },
-    { id: 'r_internet', name: 'Internet', amount: 155000, account: 'nequi', category: 'hogar', item: 'internet', day: 20, active: true, note: 'Lo cubre el bono' },
-    { id: 'r_celular', name: 'Celular', amount: 50000, account: 'nequi', category: 'hogar', item: 'celular', day: 25, active: true, note: 'Ciclo de 30 días' },
-    { id: 'r_gas', name: 'Gas', amount: 85000, account: 'nequi', category: 'hogar', item: 'gas', day: 12, active: true },
-    { id: 'r_mama', name: 'Mamá', amount: 600000, account: 'nequi', category: 'familia', item: 'mama', day: null, active: true },
-    { id: 'r_spotify', name: 'Spotify', amount: 25000, account: 'nequi', category: 'suscripciones', item: 'spotify', day: 30, active: true },
+    { id: 'r_internet', name: 'Internet (Movistar hogar)', amount: 155000, account: 'nu', category: 'hogar', item: 'internet', day: 20, active: true, note: 'Lo cubre el bono' },
+    { id: 'r_celular', name: 'Celular', amount: 50000, account: 'nu', category: 'hogar', item: 'celular', day: 25, active: true, note: 'Ciclo de 30 días' },
+    { id: 'r_gas', name: 'Gas', amount: 85000, account: 'nu', category: 'hogar', item: 'gas', day: 12, active: true },
+    { id: 'r_mama', name: 'Mamá', amount: 600000, account: 'nu', category: 'familia', item: 'mama', day: null, active: true },
+    { id: 'r_spotify', name: 'Spotify', amount: 25000, account: 'nu', category: 'suscripciones', item: 'spotify', day: 30, active: true },
     { id: 'r_icloud', name: 'iCloud', amount: 13000, account: 'nequi', category: 'suscripciones', item: 'icloud', day: null, active: true },
     { id: 'r_hbo', name: 'HBO', amount: 11000, account: 'nequi', category: 'suscripciones', item: 'hbo', day: 7, active: true },
     { id: 'r_claude', name: 'Claude', amount: 66000, account: 'nu', category: 'suscripciones', item: 'claude', day: 10, active: true },
-    { id: 'r_gym', name: 'Gimnasio', amount: 80000, account: 'nequi', category: 'cuidado', item: 'gym', day: null, active: true },
-    { id: 'r_motiladas', name: 'Motiladas', amount: 50000, account: 'nequi', category: 'cuidado', item: 'motiladas', day: null, active: true, note: '2 al mes × $25.000' },
-    { id: 'r_unas', name: 'Uñas', amount: 35000, account: 'nequi', category: 'cuidado', item: 'unas', day: null, active: true },
+    { id: 'r_gym', name: 'Gimnasio', amount: 80000, account: 'nu', category: 'cuidado', item: 'gym', day: null, active: true },
+    { id: 'r_motiladas', name: 'Motiladas', amount: 50000, account: 'nu', category: 'cuidado', item: 'motiladas', day: null, active: true, note: '2 al mes × $25.000' },
+    { id: 'r_unas', name: 'Uñas', amount: 35000, account: 'nu', category: 'cuidado', item: 'unas', day: null, active: true },
   ];
 }
 
@@ -127,6 +130,8 @@ export function seedState() {
       pin: null, // { salt, hash }
       lastBackup: null,
       disponible: 550000,
+      disponibleAccount: 'nu', // dónde vive el Disponible
+      nequiTarget: 250000, // colchón que Nequi debe tener siempre
       fallbackRate: 3067, // COP por USD, se actualiza con cada pago
       monthlyUSD: 1630,
       lastSeenPeriod: null,
@@ -134,9 +139,9 @@ export function seedState() {
       dismissed: {},
     },
     accounts: [
-      { id: 'nu', name: 'NU', currency: 'COP', role: 'Centro: recibe el sueldo y guarda los bolsillos', color: '#8668ff', initial: 0, order: 1 },
-      { id: 'nequi', name: 'Nequi', currency: 'COP', role: 'Compromisos y Disponible', color: '#00a1b3', initial: 0, order: 2 },
-      { id: 'bancolombia', name: 'Bancolombia', currency: 'COP', role: 'Respaldo, PSE y compras online', color: '#ed6300', initial: 0, order: 3 },
+      { id: 'nu', name: 'NU', currency: 'COP', role: 'Principal: sueldo, pagos por llave, Disponible y bolsillos (exenta de 4x1000)', color: '#8668ff', initial: 0, order: 1 },
+      { id: 'nequi', name: 'Nequi', currency: 'COP', role: 'Colchón para retirar efectivo, pateos, iCloud y HBO', color: '#00a1b3', initial: 0, order: 2 },
+      { id: 'bancolombia', name: 'Bancolombia', currency: 'COP', role: 'Respaldo: casi no se toca (ya cobra 4x1000)', color: '#ed6300', initial: 0, order: 3 },
       { id: 'arq', name: 'ARQ', currency: 'USD', role: 'Ahorro en dólares', color: '#03aa49', initial: 0, order: 4 },
     ],
     categories: seedCategories(),

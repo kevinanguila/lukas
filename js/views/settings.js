@@ -30,6 +30,7 @@ export function render() {
       ${row('data-accounts', '🏦', 'Cuentas y saldos', `${st.activeAccounts().length}`)}
       ${row('data-cats', '🏷️', 'Categorías', `${S.categories.length}`)}
       ${row('data-income', '💵', 'Sueldo mensual', fmt(S.settings.monthlyUSD, 'USD'))}
+      ${row('data-cushion', '🛟', 'Colchón en Nequi', fmt(S.settings.nequiTarget || 0))}
       ${row('data-rate', '💱', 'Tasa de respaldo', fmt(S.settings.fallbackRate))}
       ${row('data-cal', '📅', 'Pagos al Calendario', '')}
       <li><label class="li"><div class="emoji">🧾</div><div class="grow">Nequi me cobra 4x1000<div class="tiny muted">Apágalo si confirmas que estás exento</div></div><span class="switch"><input type="checkbox" id="gmf" ${S.settings.nequiGMF ? 'checked' : ''}/><span></span></span></label></li>
@@ -227,6 +228,7 @@ export function bind(root) {
     if (g('[data-cal]')) return downloadICS();
     if (g('[data-income]')) return numberSheet('Sueldo mensual.', 'Lo que te paga Deel al mes (sueldo + bono de internet).', S.settings.monthlyUSD, 'USD', (v) => (S.settings.monthlyUSD = v));
     if (g('[data-rate]')) return numberSheet('Tasa de respaldo.', 'Se usa para convertir ARQ a pesos si todavía no has registrado un pago con tasa real.', S.settings.fallbackRate, 'COP', (v) => (S.settings.fallbackRate = v));
+    if (g('[data-cushion]')) return numberSheet('Colchón en Nequi.', 'Lo que Nequi debe tener siempre: pateos, iCloud, HBO y plata para retirar o por si NU falla. El día de pago, Lukas calcula el giro para volver a este nivel.', S.settings.nequiTarget || 0, 'COP', (v) => (S.settings.nequiTarget = v));
     if (g('[data-pin]')) return pinScreen({ mode: 'create', onDone: () => { toast('PIN guardado.'); nav.refresh(); }, onCancel: () => {} });
     if (g('[data-nopin]')) {
       if (await confirmSheet({ title: '¿Quitar el PIN?', text: 'Cualquiera con tu iPhone desbloqueado podrá abrir Lukas.', ok: 'Quitar' })) { S.settings.pin = null; st.save(); nav.refresh(); }

@@ -172,7 +172,7 @@ export function startOnboarding(done) {
         const r = st.recurringItem(rid);
         st.addTx({ type: 'expense', amount: r.amount, account: r.account, category: r.category, item: r.item, recurring: r.id, note: r.name, historic: true });
       }
-      if (data.dispSpent) st.addTx({ type: 'expense', amount: data.dispSpent, account: 'nequi', category: 'comida', item: 'antojos', note: 'Gastos del Disponible antes de Lukas', historic: true });
+      if (data.dispSpent) st.addTx({ type: 'expense', amount: data.dispSpent, account: 'nu', category: 'comida', item: 'antojos', note: 'Gastos del Disponible antes de Lukas', historic: true });
     }
     S.onboarded = true;
     S.settings.lastSeenPeriod = p.key;

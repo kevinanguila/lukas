@@ -43,7 +43,7 @@ function catGrid(type, selected, selItem) {
 
 export function openTxForm(existing = null, preset = {}) {
   const S = st.S();
-  const t = existing ? { ...existing } : { type: 'expense', account: 'nequi', date: todayISO(), ...preset };
+  const t = existing ? { ...existing } : { type: 'expense', account: 'nu', date: todayISO(), ...preset };
   if (t.type === 'alloc') return openAllocView(existing);
   let type = t.type;
   let cat = t.category || null;

@@ -106,7 +106,9 @@ export function guessCategory(text, type = 'expense') {
     if (cat && (cat.block === 'ingreso') === wantIncome) return { category: c, item: i || null };
   }
   // 2. Compromisos por nombre ("pagué el internet")
-  const rec = st.recurring.find((r) => r.active && fuzzyHas(text, r.name));
+  // "Internet (Movistar hogar)" se reconoce por "internet" o por "movistar hogar"
+  const recNames = (r) => [r.name, ...r.name.split(/[()]/).map((x) => x.trim()).filter((x) => x.length > 2)];
+  const rec = st.recurring.find((r) => r.active && recNames(r).some((n) => fuzzyHas(text, n)));
   if (rec && !wantIncome) return { category: rec.category, item: rec.item || null, recurring: rec.id };
   // 3. Palabras clave de cada detalle y de cada grupo
   let best = null;
@@ -122,7 +124,10 @@ export function guessCategory(text, type = 'expense') {
     consider(c.name, null);
     (c.keywords || []).forEach((k) => consider(k, null));
   }
-  return best ? { category: best.category, item: best.item } : null;
+  if (!best) return null;
+  // Si ese detalle es un compromiso activo ("pagué movistar" → Internet), lo enlazamos
+  const linked = !wantIncome && st.recurring.find((r) => r.active && r.category === best.category && r.item && r.item === best.item);
+  return linked ? { category: best.category, item: best.item, recurring: linked.id } : { category: best.category, item: best.item };
 }
 
 // ---------- Fechas ----------
@@ -204,7 +209,7 @@ export function parse(text, ctx = {}) {
   if (/\b(cuanto me queda|que me queda|cuanto tengo|como voy|como vamos|como estoy|resumen|mis cuentas|mi plata|saldo|patrimonio)\b/.test(t) && !(hasAmt && RX.expense.test(t))) return { intent: 'status' };
   if (/\b(consejo|que hago|recomienda|recomendacion|tirala|dimelo|que me dices|como mejoro|como ahorro|que opinas|aconsejame|tirame)\b/.test(t)) return { intent: 'advice' };
   if (/\b(pendiente|pendientes|que me falta|que debo|que tengo que pagar|que falta por pagar|checklist|que se vence|vencimientos)\b/.test(t)) return { intent: 'pending' };
-  if (/\b(mudanza|meta|metas|ahorro)\b/.test(t) && !hasAmt && /\b(como va|cuanto|voy|llevo|falta)\b/.test(t)) return { intent: 'goal' };
+  if (/\b(mudanza|meta|metas|ahorro|ahorrado)\b/.test(t) && !hasAmt && /\b(como va|como van|como vamos|cuanto|voy|vamos|llevo|llevamos|falta|faltan|llegamos|llegue|cumpli|cumplimos|completamos|completamos|logramos|alcanzamos|estamos)\b/.test(t)) return { intent: 'goal' };
   if (/\b(giro|reparto|transferencias)\b/.test(t) && !hasAmt) return { intent: 'giro' };
 
   // Preguntas "como persona" (sin montos): se comparan con muchas formas de decir lo mismo
@@ -251,7 +256,7 @@ export function parse(text, ctx = {}) {
   // Monto suelto sin categoría: preguntar en qué fue
   if (hasAmt) {
     const a = findAmount(text);
-    return { intent: 'ask', need: 'category', draft: { type: 'expense', amount: a.amount, account: accs[0] || 'nequi', date, note: cleanNote(text, a.raw) } };
+    return { intent: 'ask', need: 'category', draft: { type: 'expense', amount: a.amount, account: accs[0] || 'nu', date, note: cleanNote(text, a.raw) } };
   }
   // Coincidencia más floja: si se parece bastante a algo conocido, lo tomamos
   if (brain && brain.score >= 0.5) return { intent: brain.intent, via: 'brain' };
@@ -263,7 +268,7 @@ function defaultAccount(g) {
   const r = g?.recurring && st.recurring.find((x) => x.id === g.recurring);
   if (r) return r.account;
   const it = st.categories.find((c) => c.id === g?.category)?.items?.find((i) => i.id === g?.item);
-  return it?.account || 'nequi';
+  return it?.account || 'nu';
 }
 
 function buildExpense(text, { account, date }) {

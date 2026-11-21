@@ -132,8 +132,11 @@ export function adviceList() {
   // 7. Plata libre en NU sin asignar
   const nuFree = st.freeInAccount('nu');
   const capsLeft = capped.filter(({ item: c }) => (c.account || 'nu') === 'nu').reduce((s, { cat, item: c }) => s + Math.max(0, c.cap - (spentI[`${cat.id}/${c.id}`] || 0)), 0);
-  if (st.paydayDone(p) && nuFree - capsLeft > 200000) {
-    add({ id: 'nu_free', level: 'info', prio: 45, title: `${phrase('advice')} tienes plata suelta en NU.`, text: `Hay ${fmt(nuFree - capsLeft)} en NU que no está en ningún bolsillo ni la necesitas para los topes. Mándala a ${main ? main.name : 'una meta'} o a una cajita para que rinda.`, action: { label: 'Mover a bolsillo', go: 'pockets' } });
+  const dispLeftNU = (S.settings.disponibleAccount || 'nu') === 'nu' ? Math.max(0, d.remaining) : 0;
+  const compLeftNU = cl.filter((c) => !c.done && c.account === 'nu').reduce((s, c) => s + (c.amount - c.paid), 0);
+  const loose = nuFree - capsLeft - dispLeftNU - compLeftNU;
+  if (st.paydayDone(p) && loose > 200000) {
+    add({ id: 'nu_free', level: 'info', prio: 45, title: `${phrase('advice')} tienes plata suelta en NU.`, text: `Hay ${fmt(loose)} en NU que no está en ningún bolsillo ni la necesitas para compromisos, topes o el Disponible. Mándala a ${main ? main.name : 'una meta'} o a una cajita para que rinda.`, action: { label: 'Mover a bolsillo', go: 'pockets' } });
   }
 
   // 8. Fin de periodo: sobrante del Disponible
@@ -159,6 +162,10 @@ export function adviceList() {
     const out = st.txInPeriod(p).filter((t) => t.account === 'nequi' && (t.type === 'expense' || t.type === 'transfer')).reduce((s, t) => s + t.amount, 0);
     if (out > 300000) add({ id: 'gmf', level: 'info', prio: 25, title: 'El 4x1000 de Nequi.', text: `Este mes llevas ~${fmt(out * 0.004)} en 4x1000 por lo que sale de Nequi. Lo que puedas pagar directo desde NU no lo paga.` });
   }
+
+  // 11b. Bancolombia ya no es exenta
+  const bcOut = st.txInPeriod(p).filter((t) => t.account === 'bancolombia' && !t.historic && (t.type === 'expense' || t.type === 'transfer')).reduce((s, t) => s + t.amount, 0);
+  if (bcOut > 0) add({ id: 'gmf_bc', level: 'info', prio: 27, title: 'Ojo con Bancolombia.', text: `Ya no es tu cuenta exenta: lo que sacaste de ahí este mes (${fmt(bcOut)}) pagó ~${fmt(bcOut * 0.004)} de 4x1000. Si se puede por llave, mejor desde NU.` });
 
   // 12. Pensión en pausa
   const pen = S.recurring.find((r) => r.id === 'r_pension');
@@ -216,7 +223,7 @@ export function statusText() {
   const d = disponibleInfo(p);
   const accs = st.activeAccounts().map((a) => `${a.name}: ${fmt(st.balance(a.id), a.currency)}`).join('\n');
   const pend = st.checklist(p).filter((c) => !c.done);
-  return `${greeting()} Así vamos:\n\n${accs}\n\nPatrimonio: ${fmt(st.netWorthCOP())}\nDisponible: te quedan ${fmt(d.remaining)} (${fmt(d.perDay)}/día por ${d.daysLeft} días).\nCompromisos pendientes: ${pend.length ? pend.length + ' por ' + fmt(pend.reduce((s, c) => s + c.amount - c.paid, 0)) : 'ninguno, ¡todo pago!'}`;
+  return `${greeting()} Así vamos:\n\n${accs}\n\nPatrimonio: ${fmt(st.netWorthCOP())}\nDisponible: te quedan ${fmt(d.remaining)} (${fmt(d.perDay)}/día por ${d.daysLeft} días).${st.S().settings.nequiTarget ? `\nColchón Nequi: ${fmt(st.balance('nequi'))} de ${fmt(st.S().settings.nequiTarget)}.` : ''}\nCompromisos pendientes: ${pend.length ? pend.length + ' por ' + fmt(pend.reduce((s, c) => s + c.amount - c.paid, 0)) : 'ninguno, ¡todo pago!'}`;
 }
 
 export function pendingText() {
@@ -234,11 +241,21 @@ export function adviceText() {
 }
 
 export function goalText() {
-  const main = st.S().pockets.find((x) => x.main);
-  if (!main) return 'No tienes una meta principal todavía.';
+  const S = st.S();
+  const goals = S.pockets.filter((x) => !x.archived && (x.main || x.target));
+  if (!goals.length) return 'No tienes metas todavía. Créalas en Plan › Bolsillos y te digo cuánto meter cada mes.';
+  const main = goals.find((x) => x.main) || goals[0];
   const g = goalInfo(main);
-  if (!g.target) return `${main.emoji} ${main.name}: llevas ${fmt(g.saved)}. Ponle una meta en Plan › Bolsillos y te digo cuánto meter cada mes.`;
-  return `${main.emoji} ${main.name}: ${fmt(g.saved)} de ${fmt(g.target)} (${Math.round(g.progress * 100)} %). ${g.missing ? `Faltan ${fmt(g.missing)}${g.pays ? `: ${fmt(g.perPay)} por pago en los próximos ${g.pays}` : ''}.` : phrase('good')}`;
+  let head;
+  if (!g.target) head = `${main.emoji} ${main.name}: llevas ${fmt(g.saved)}, pero no le has puesto meta. Ponle número en Plan › Bolsillos y te digo si vamos bien.`;
+  else if (!g.missing) head = `¡Sí, rey, llegamos! ${phrase('good')} ${main.emoji} ${main.name}: ${fmt(g.saved)} de ${fmt(g.target)}.`;
+  else head = `Todavía no, mi llave, pero vamos. ${main.emoji} ${main.name}: ${fmt(g.saved)} de ${fmt(g.target)} (${Math.round(g.progress * 100)} %). Faltan ${fmt(g.missing)}${g.pays ? `: ${fmt(g.perPay)} por pago en los próximos ${g.pays}` : ' y ya no quedan pagos antes de la fecha: toca recortar stand-by o Disponible'}.`;
+  const rest = goals.filter((x) => x !== main).map((x) => {
+    const gi = goalInfo(x);
+    return `• ${x.emoji} ${x.name}: ${fmt(gi.saved)}${gi.target ? ` de ${fmt(gi.target)}${gi.missing ? '' : ' ✓'}` : ''}`;
+  });
+  const total = S.pockets.filter((x) => !x.archived).reduce((s2, x) => s2 + st.pocketBalance(x.id), 0);
+  return `${head}${rest.length ? `\n\nLas otras:\n${rest.join('\n')}` : ''}\n\nEn total tienes apartados ${fmt(total)}${st.balance('arq') ? ` y ${fmt(st.balance('arq'), 'USD')} en ARQ` : ''}.`;
 }
 
 export const helpText = () => `${greeting()} Háblame como a un amigo, sin fórmulas:\n\n💸 «Almuerzo 20 lucas» · «tanqueé 80 mil con NU»\n🧾 «Almuerzo 20 y taxi 12» (varios de una)\n✅ «Pagué el internet» (sin monto, ya lo sé)\n🔁 «Pasé 500 mil de NU a Nequi»\n💰 «Me pagaron 1630 usd»\n❓ «¿Cuánto me queda?» · «¿Me alcanza pa' 100 lucas?» · «¿En qué gasté más?» · «¿Cuánto llevo en gasolina?» · «Estoy pelado» · «Tírala, ¿qué hago?»\n↩️ «Borra el último» si me equivoqué.`;
