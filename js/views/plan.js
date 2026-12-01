@@ -58,26 +58,23 @@ function budget() {
   const d = disponibleInfo(p);
   const assigned = bs.comp.budget + bs.gastos.budget + bs.disp.budget + (bs.ahorro.budget > 1 ? bs.ahorro.budget : 0);
   const head = (k) => `<div class="section-title"><h2><span class="dot" style="background:${BLOCKS[k].color};width:12px;height:12px"></span> ${BLOCKS[k].name}.</h2><span class="small muted num">${fmtShort(bs[k].spent)} / ${fmtShort(bs[k].budget > 1 ? bs[k].budget : 0)}</span></div>`;
-  const list = (k) => groups.filter((g) => g.block === k && (g.budget || g.spent || k !== 'gastos')).map(groupCard).join('');
-  const quiet = groups.filter((g) => g.block === 'gastos' && !g.budget && !g.spent);
+  const list = (k) => groups.filter((g) => g.block === k && (g.budget || g.spent || g.recs.length)).map(groupCard).join('');
 
   return `
     <article class="card card-dark">
       <p class="eyebrow" style="color:rgba(255,255,255,.64)">Entró este mes</p>
       <div class="hero-money">${fmt(income)}</div>
       <div class="mt12 stack gap4 small">
-        <div class="row between"><span class="muted">Compromisos</span><span class="num">${fmt(bs.comp.budget)}</span></div>
-        <div class="row between"><span class="muted">Gastos (topes + pateos)</span><span class="num">${fmt(bs.gastos.budget)}</span></div>
-        <div class="row between"><span class="muted">Disponible</span><span class="num">${fmt(bs.disp.budget)}</span></div>
-        <div class="row between"><span class="muted">Ahorro y bolsillos</span><span class="num">${fmt(bs.ahorro.budget > 1 ? bs.ahorro.budget : 0)}</span></div>
+        <div class="row between"><span class="muted">Lo fijo</span><span class="num">${fmt(bs.comp.budget)}</span></div>
+        <div class="row between"><span class="muted">Día a día</span><span class="num">${fmt(bs.disp.budget)}</span></div>
+        <div class="row between"><span class="muted">Bolsillos (mudanza, Diciembre…)</span><span class="num">${fmt(bs.ahorro.budget > 1 ? bs.ahorro.budget : 0)}</span></div>
         <div class="row between" style="border-top:1px solid rgba(255,255,255,.2);padding-top:6px;margin-top:4px"><strong>${income - assigned >= 0 ? 'Sin asignar' : 'Te pasaste'}</strong><strong class="num">${fmt(Math.abs(income - assigned))}</strong></div>
       </div>
     </article>
     <p class="tiny muted" style="margin:10px 8px 0">Toca un grupo para ver el detalle: qué se paga, qué día y si ya está pago.</p>
 
     ${head('comp')}${list('comp')}
-    ${head('gastos')}${list('gastos')}
-    ${quiet.length ? `<p class="tiny muted" style="margin:8px 8px 0">Sin movimientos: ${quiet.map((g) => `${g.emoji} ${esc(g.name)}`).join(' · ')}</p>` : ''}
+    ${groups.some((g) => g.block === 'gastos') ? head('gastos') + list('gastos') : ''}
     ${head('disp')}
     <article class="card" style="padding:16px 20px">
       <div class="row between"><span>Presupuesto del mes</span><button class="link" data-edit-disp>${fmt(S.settings.disponible)} ${icon('edit', 14)}</button></div>
@@ -107,6 +104,7 @@ function pockets() {
           <div class="row between"><div class="row" style="gap:10px"><div class="emoji">${x.emoji}</div><div><strong>${esc(x.name)}</strong>${x.main ? ' <span class="tag info">Meta principal</span>' : ''}<div class="tiny muted">${esc(x.note || '')}</div></div></div></div>
           <div class="row between mt12"><span class="h2 num">${fmt(g.saved)}</span>${g.target ? `<span class="small muted num">de ${fmtShort(g.target)}</span>` : ''}</div>
           ${g.target ? `<div class="mt8">${bar(g.progress, 'var(--ring-green)')}</div>` : ''}
+          ${x.guide ? `<div class="mt8" style="background:var(--fog);border-radius:16px;padding:10px 14px"><p class="tiny muted strong" style="margin:0 0 4px">GUÍA (NO ES OBLIGATORIA)</p>${x.guide.map((g) => `<div class="row between small"><span>${esc(g.name)}</span><span class="num muted">~${fmtShort(g.amount)}</span></div>`).join('')}</div>` : ''}
           ${x.deadline ? `<p class="tiny muted" style="margin:8px 0 0">${fmtDate(x.deadline, { year: true })}${g.days != null && g.days >= 0 ? ` · faltan ${g.days} días` : ''}${g.target && g.missing && g.pays ? ` · ${fmtShort(g.perPay)} por pago` : ''}</p>` : ''}
           <div class="row mt12" style="gap:8px">
             <button class="btn btn-primary btn-sm" data-alloc="${x.id}">Apartar</button>
@@ -194,7 +192,7 @@ function editDisp() {
   const S = st.S();
   const inc = st.incomeInPeriod(st.currentPeriod());
   const s = sheet(`
-    <h3 class="sheet-title">Disponible.</h3>
+    <h3 class="sheet-title">Día a día.</h3>
     <p class="small muted" style="margin:0 4px">Tu plata sin culpa. Lo has manejado entre 10 y 12 % del ingreso${inc ? `: entre ${fmtShort(inc * 0.1)} y ${fmtShort(inc * 0.12)} este mes` : ''}.</p>
     <div class="amount-input"><input inputmode="numeric" data-amount="COP" id="v" value="${formatInput(String(S.settings.disponible))}"/><div class="cur">COP al mes</div></div>
     <button class="btn btn-primary btn-block" id="ok">Guardar</button>`);

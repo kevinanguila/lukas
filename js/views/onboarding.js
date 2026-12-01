@@ -129,7 +129,7 @@ export function startOnboarding(done) {
           <article class="card tight mt12"><ul class="list">
             ${rec.map((r) => `<li class="li"><button class="check ${data.paid[r.id] ? 'on' : ''}" data-paid="${r.id}">${icon('check', 16)}</button><div class="grow"><div>${esc(r.name)}</div><div class="tiny muted">${esc(st.account(r.account)?.name)}${r.day ? ` · día ${r.day}` : ''}</div></div><span class="amount">${fmt(r.amount)}</span></li>`).join('')}
           </ul></article>
-          <div class="field mt16"><label>🟢 ¿Cuánto llevas gastado del Disponible este mes?</label><input inputmode="numeric" data-amount="COP" id="disp" value="${data.dispSpent ? formatInput(String(data.dispSpent)) : ''}" placeholder="0"/><div class="tiny muted">Gustos, comida afuera, salidas… desde el ${fmtDate(p.start)}. Un aproximado sirve.</div></div>
+          <div class="field mt16"><label>🟢 ¿Cuánto llevas gastado del Día a día este mes?</label><input inputmode="numeric" data-amount="COP" id="disp" value="${data.dispSpent ? formatInput(String(data.dispSpent)) : ''}" placeholder="0"/><div class="tiny muted">Gustos, comida afuera, salidas… desde el ${fmtDate(p.start)}. Un aproximado sirve.</div></div>
         </div>
         ${nav2()}
       </section>`;
@@ -172,7 +172,7 @@ export function startOnboarding(done) {
         const r = st.recurringItem(rid);
         st.addTx({ type: 'expense', amount: r.amount, account: r.account, category: r.category, item: r.item, recurring: r.id, note: r.name, historic: true });
       }
-      if (data.dispSpent) st.addTx({ type: 'expense', amount: data.dispSpent, account: 'nu', category: 'comida', item: 'antojos', note: 'Gastos del Disponible antes de Lukas', historic: true });
+      if (data.dispSpent) st.addTx({ type: 'expense', amount: data.dispSpent, account: 'nu', category: 'comida', item: 'antojos', note: 'Gastos del Día a día antes de Lukas', historic: true });
     }
     S.onboarded = true;
     S.settings.lastSeenPeriod = p.key;

@@ -74,7 +74,7 @@ export function classify(text) {
 export const SUGGEST_LABEL = {
   help: '¿En qué me ayudas?', status: '¿Cómo voy?', advice: 'Tírala, ¿qué hago?', pending: '¿Qué me falta pagar?', goal: '¿Cómo va la mudanza?',
   top: '¿En qué gasto más?', tips: 'Tips pa\' ahorrar', payday_when: '¿Cuándo me pagan?', dollar: '¿Cómo está el dólar?', broke: 'Estoy pelado',
-  faq_registrar: '¿Cómo anoto un gasto?', faq_bolsillos: '¿Qué son los bolsillos?', faq_disponible: '¿Qué es el Disponible?', faq_checklist: '¿Cómo marco un pago?',
+  faq_registrar: '¿Cómo anoto un gasto?', faq_bolsillos: '¿Qué son los bolsillos?', faq_disponible: '¿Qué es el Día a día?', faq_checklist: '¿Cómo marco un pago?',
 };
 
 // ---------- Respuestas ----------
@@ -89,7 +89,7 @@ function capabilities() {
   return `${L.greeting()} Te la tiro plena, esto es lo que mejor hago por ti:
 
 1. 💬 Anotar hablando. Me dices «almuerzo 20 lucas» o «almuerzo 20 y taxi 12» y queda. Sin formularios.
-2. 🟢 Cuidarte el Disponible. Hoy te quedan ${fmt(Math.max(0, d.remaining))}: ${fmt(d.perDay)} por día. Te aviso si vas muy rápido.
+2. 🟢 Cuidarte el Día a día. Hoy te quedan ${fmt(Math.max(0, d.remaining))}: ${fmt(d.perDay)} por día. Te aviso si vas muy rápido.
 3. ✅ Que no se te pase nada. Tienes ${pend} compromiso${pend === 1 ? '' : 's'} por pagar este mes y te los recuerdo (también en el Calendario del cel).
 4. 💰 El día de pago (¡Yaca!). Te armo el reparto por banco: cuánto a Nequi, cuánto se queda en NU por bolsillo y cuánto se quedó Deel.
 5. 📦 Tu meta. ${main ? `Vigilo la ${main.name.toLowerCase()} y te digo cuánto meter en cada pago pa' llegar al ${fmtDate(main.deadline)}.` : 'Vigilo tus metas.'}
@@ -114,7 +114,7 @@ function tips() {
 function paydayWhen() {
   const p = st.currentPeriod();
   const n = daysBetween(todayISO(), p.nextPay);
-  return n <= 0 ? `${pick(['¡Yaca!', '¡Yacaman!'])} Hoy es día de pago, mi llave.` : `El próximo pago cae el ${fmtDate(p.nextPay, { weekday: true })}: faltan ${n} día${n === 1 ? '' : 's'}. ${n <= 3 ? 'Ya casi, aguanta.' : `Con el Disponible te quedan ${fmt(L.disponibleInfo(p).perDay)} por día hasta allá.`}`;
+  return n <= 0 ? `${pick(['¡Yaca!', '¡Yacaman!'])} Hoy es día de pago, mi llave.` : `El próximo pago cae el ${fmtDate(p.nextPay, { weekday: true })}: faltan ${n} día${n === 1 ? '' : 's'}. ${n <= 3 ? 'Ya casi, aguanta.' : `Con el Día a día te quedan ${fmt(L.disponibleInfo(p).perDay)} por día hasta allá.`}`;
 }
 
 function dollar() {
@@ -129,11 +129,11 @@ function feel() {
   const p = st.currentPeriod();
   const d = L.disponibleInfo(p);
   const pend = st.checklist(p).filter((c) => !c.done);
-  return `Ey, tranquilo mi hermano, que pa' eso estoy. Respira. Veamos los números en frío:\n\n• Del Disponible te quedan ${fmt(Math.max(0, d.remaining))}${d.remaining < 0 ? ` (te pasaste ${fmt(-d.remaining)})` : ''}.\n• Te falta${pend.length === 1 ? '' : 'n'} ${pend.length} pago${pend.length === 1 ? '' : 's'} este mes.\n• El próximo pago cae el ${fmtDate(p.nextPay)}.\n\nUn mes malo no daña el año. Lo que importa es que ya lo estás mirando, y eso la mayoría no lo hace. Moral de perro, que esto se arregla.`;
+  return `Ey, tranquilo mi hermano, que pa' eso estoy. Respira. Veamos los números en frío:\n\n• Del Día a día te quedan ${fmt(Math.max(0, d.remaining))}${d.remaining < 0 ? ` (te pasaste ${fmt(-d.remaining)})` : ''}.\n• Te falta${pend.length === 1 ? '' : 'n'} ${pend.length} pago${pend.length === 1 ? '' : 's'} este mes.\n• El próximo pago cae el ${fmtDate(p.nextPay)}.\n\nUn mes malo no daña el año. Lo que importa es que ya lo estás mirando, y eso la mayoría no lo hace. Moral de perro, que esto se arregla.`;
 }
 
 const FAQ = {
-  faq_disponible: () => `El Disponible es tu plata sin culpa: ${fmt(st.S().settings.disponible)} al mes pa' gustos (comida afuera, salidas, ropa, antojos). Vive en Nequi. Si lo gastas todo, bien; lo que no queremos es sacar de otros bolsillos. En el inicio ves cuánto puedes gastar al día. Lo cambias en Plan › Presupuesto.`,
+  faq_disponible: () => `El Día a día es tu plata sin culpa: ${fmt(st.S().settings.disponible)} al mes pa' gustos (comida afuera, salidas, ropa, antojos). Vive en Nequi. Si lo gastas todo, bien; lo que no queremos es sacar de otros bolsillos. En el inicio ves cuánto puedes gastar al día. Lo cambias en Plan › Presupuesto.`,
   faq_bolsillos: () => 'Los bolsillos son virtuales: la plata sigue en NU como un solo saldo, pero yo sé cuánto es de la mudanza, del stand-by, de Medellín… Así no te gastas sin querer la plata de una meta. En Plan › Bolsillos tocas «Apartar» o «Sacar».',
   faq_checklist: () => 'En el inicio, en «Compromisos», toca el círculo y queda «Listo» con el monto de siempre. Si pagaste distinto, en otra fecha o es un abono (ej. 1 de 2 motiladas), mantén presionado el círculo o toca el nombre. Si te equivocaste, tócalo otra vez y lo desmarcas.',
   faq_registrar: () => 'Tres formas:\n• Aquí en el chat, hablando: «almuerzo 20 lucas», «tanqueé 80 mil con NU», «almuerzo 20 y taxi 12».\n• El botón azul «+» de abajo.\n• En el checklist, si es un compromiso.\nSi no me dices la cuenta, uso la habitual de esa categoría.',

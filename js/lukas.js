@@ -34,9 +34,41 @@ function periodFraction(p) {
 
 export function disponibleInfo(p = st.currentPeriod()) {
   const s = st.blockSummary(p).disp;
-  const { left, frac } = periodFraction(p);
+  const { left, frac, total } = periodFraction(p);
   const remaining = s.budget - s.spent;
-  return { ...s, remaining, perDay: Math.max(0, remaining / left), daysLeft: left, frac, used: s.budget ? s.spent / s.budget : 0 };
+  // Por semana (lunes a domingo): lo que no gastas pasa a la siguiente, lo que te pasas se descuenta
+  const t0 = todayISO();
+  const tDate = parseISO(t0);
+  const toSunday = (7 - tDate.getDay()) % 7;
+  let weekEnd = iso(new Date(tDate.getFullYear(), tDate.getMonth(), tDate.getDate() + toSunday));
+  if (weekEnd > p.end) weekEnd = p.end;
+  const daysThrough = Math.min(total, Math.max(1, daysBetween(p.start, weekEnd) + 1));
+  const perDayBudget = s.budget / total;
+  const weekLeft = perDayBudget * daysThrough - s.spent;
+  const weekStartRaw = iso(new Date(tDate.getFullYear(), tDate.getMonth(), tDate.getDate() - ((tDate.getDay() + 6) % 7)));
+  const weekStart = weekStartRaw < p.start ? p.start : weekStartRaw;
+  const weekBudget = perDayBudget * (daysBetween(weekStart, weekEnd) + 1);
+  return { ...s, remaining, perDay: Math.max(0, remaining / left), daysLeft: left, frac, used: s.budget ? s.spent / s.budget : 0, weekLeft, weekEnd, weekStart, weekBudget };
+}
+
+// Los 4 sobres del mes
+export function envelopes(p = st.currentPeriod()) {
+  const S = st.S();
+  const bs = st.blockSummary(p);
+  const d = disponibleInfo(p);
+  const main = S.pockets.find((x) => x.main && !x.archived);
+  const absorber = st.absorberPocket(p);
+  const special = absorber && absorber.id !== main?.id ? absorber : null;
+  const out = [];
+  if (main) { const g = goalInfo(main); out.push({ id: 'mudanza', emoji: main.emoji, name: main.name, left: g.saved, sub: g.target ? `de ${fmtShort(g.target)} · no se toca` : 'No se toca', value: g.target ? g.progress : 0, color: 'var(--ring-green)' }); }
+  out.push({ id: 'fijo', emoji: '🧾', name: 'Lo fijo', left: bs.comp.budget - bs.comp.spent, sub: `de ${fmtShort(bs.comp.budget)} · compromisos, mercado, transporte`, value: bs.comp.budget ? bs.comp.spent / bs.comp.budget : 0, color: 'var(--ring-violet)', spentMode: true });
+  out.push({ id: 'dia', emoji: '🟢', name: 'Día a día', left: d.weekLeft, sub: `esta semana (hasta el ${fmtDate(d.weekEnd)}) · ${fmtShort(Math.max(0, d.remaining))} en el mes`, value: d.weekBudget ? 1 - Math.max(0, d.weekLeft) / Math.max(1, d.weekBudget) : 0, color: 'var(--ring-teal)', spentMode: true });
+  if (special) {
+    const bal = st.pocketBalance(special.id);
+    const put = st.txInPeriod(p).filter((t) => t.type === 'alloc' && t.pocket === special.id).reduce((s2, t) => s2 + t.amount, 0);
+    out.push({ id: 'especial', emoji: special.emoji, name: special.name, left: bal, sub: put ? `de ${fmtShort(put)} · tú decides en qué` : 'Se llena el día de pago', value: put ? 1 - Math.max(0, bal) / put : 0, color: 'var(--ring-orange)', spentMode: true, pocket: special.id });
+  }
+  return out;
 }
 
 // Cuántos pagos te quedan antes de una fecha (incluye pagos hasta la fecha)
@@ -90,19 +122,19 @@ export function adviceList() {
   if (late.length) add({ id: 'late', level: 'warn', prio: 90, title: `${phrase('warn')}`, text: `Tienes ${late.length === 1 ? 'un pago vencido' : `${late.length} pagos vencidos`}: ${late.map((c) => `${c.name} (${fmtShort(c.amount - c.paid)})`).join(', ')}. Si ya lo pagaste, márcalo en el checklist.`, action: { label: 'Ver checklist', go: 'checklist' } });
   if (soon.length) add({ id: 'soon', level: 'info', prio: 70, title: 'Se viene un pago.', text: soon.map((c) => `${c.name} ${fmtShort(c.amount - c.paid)} vence ${relDay(c.due)}`).join(' · ') + '.', action: { label: 'Ver checklist', go: 'checklist' } });
 
-  // 3. Disponible
+  // 3. Día a día
   const d = disponibleInfo(p);
   if (d.spent > d.budget) {
-    add({ id: 'disp_over', level: 'warn', prio: 85, title: phrase('scold'), text: `Te pasaste ${fmtShort(d.spent - d.budget)} del Disponible. Lo que gastes de aquí al ${fmtDate(p.end)} sale de otro bolsillo, y eso es lo que no queríamos.` });
+    add({ id: 'disp_over', level: 'warn', prio: 85, title: phrase('scold'), text: `Te pasaste ${fmtShort(d.spent - d.budget)} del Día a día. Lo que gastes de aquí al ${fmtDate(p.end)} sale de otro bolsillo, y eso es lo que no queríamos.` });
   } else if (d.used > frac + 0.15 && d.spent > 0) {
-    add({ id: 'disp_fast', level: 'warn', prio: 80, title: phrase('warn'), text: `Vas en ${Math.round(d.used * 100)} % del Disponible y apenas va el ${Math.round(frac * 100)} % del mes. Para llegar bien, gasta máximo ${fmt(d.perDay)} al día.` });
+    add({ id: 'disp_fast', level: 'warn', prio: 80, title: phrase('warn'), text: `Vas en ${Math.round(d.used * 100)} % del Día a día y apenas va el ${Math.round(frac * 100)} % del mes. Para llegar bien, gasta máximo ${fmt(d.perDay)} al día.` });
   } else if (d.spent > 0 && d.used < frac - 0.1) {
-    add({ id: 'disp_good', level: 'good', prio: 40, title: phrase('good'), text: `Vas suave con el Disponible: ${Math.round(d.used * 100)} % usado con ${Math.round(frac * 100)} % del mes corrido. Te quedan ${fmt(d.perDay)} por día.` });
+    add({ id: 'disp_good', level: 'good', prio: 40, title: phrase('good'), text: `Vas suave con el Día a día: ${Math.round(d.used * 100)} % usado con ${Math.round(frac * 100)} % del mes corrido. Te quedan ${fmt(d.perDay)} por día.` });
   }
 
   // 4. Topes de gastos variables
   const spentI = st.spentByItem(p);
-  const capped = st.allItems().filter(({ cat, item }) => cat.block === 'gastos' && item.cap);
+  const capped = st.allItems().filter(({ cat, item }) => cat.block !== 'ingreso' && item.cap);
   for (const { cat, item: c } of capped) {
     const s = spentI[`${cat.id}/${c.id}`] || 0;
     if (s > c.cap) add({ id: `cap_${c.id}`, level: 'warn', prio: 75, title: phrase('warn'), text: `${c.emoji} ${c.name}: llevas ${fmtShort(s)} y el tope era ${fmtShort(c.cap)}. Te pasaste ${fmtShort(s - c.cap)}.` });
@@ -123,7 +155,7 @@ export function adviceList() {
     if (!g.target) {
       add({ id: 'goal_target', level: 'info', prio: 55, title: `${phrase('advice')} ponle número a la ${main.name.toLowerCase()}.`, text: `Llevas ${fmt(g.saved)} guardados, pero sin una meta no sé si vas bien. Piensa en arriendo del primer mes, depósito, trasteo y lo básico para el apartamento en ${main.note?.split('·')[0]?.trim() || 'tu destino'}.`, action: { label: 'Definir meta', go: 'pockets' } });
     } else if (g.missing > 0) {
-      add({ id: 'goal_pace', level: g.pays ? 'info' : 'warn', prio: 58, title: `${main.emoji} ${main.name}: te faltan ${fmtShort(g.missing)}.`, text: g.pays ? `Te quedan ${g.pays} ${g.pays === 1 ? 'pago' : 'pagos'} antes del ${fmtDate(main.deadline)}: necesitas meter ${fmt(g.perPay)} en cada uno.` : `Ya no hay más pagos antes del ${fmtDate(main.deadline)}. Toca recortar stand-by o Disponible para completarla.` });
+      add({ id: 'goal_pace', level: g.pays ? 'info' : 'warn', prio: 58, title: `${main.emoji} ${main.name}: te faltan ${fmtShort(g.missing)}.`, text: g.pays ? `Te quedan ${g.pays} ${g.pays === 1 ? 'pago' : 'pagos'} antes del ${fmtDate(main.deadline)}: necesitas meter ${fmt(g.perPay)} en cada uno.` : `Ya no hay más pagos antes del ${fmtDate(main.deadline)}. Toca recortar stand-by o Día a día para completarla.` });
     } else {
       add({ id: 'goal_done', level: 'good', prio: 50, title: `${phrase('good')} ¡${main.name} completa!`, text: `Ya tienes ${fmt(g.saved)}. Lo que siga entrando, piensa en reconstruir tu fondo de emergencia.` });
     }
@@ -136,12 +168,12 @@ export function adviceList() {
   const compLeftNU = cl.filter((c) => !c.done && c.account === 'nu').reduce((s, c) => s + (c.amount - c.paid), 0);
   const loose = nuFree - capsLeft - dispLeftNU - compLeftNU;
   if (st.paydayDone(p) && loose > 200000) {
-    add({ id: 'nu_free', level: 'info', prio: 45, title: `${phrase('advice')} tienes plata suelta en NU.`, text: `Hay ${fmt(loose)} en NU que no está en ningún bolsillo ni la necesitas para compromisos, topes o el Disponible. Mándala a ${main ? main.name : 'una meta'} o a una cajita para que rinda.`, action: { label: 'Mover a bolsillo', go: 'pockets' } });
+    add({ id: 'nu_free', level: 'info', prio: 45, title: `${phrase('advice')} tienes plata suelta en NU.`, text: `Hay ${fmt(loose)} en NU que no está en ningún bolsillo ni la necesitas para compromisos, topes o el Día a día. Mándala a ${main ? main.name : 'una meta'} o a una cajita para que rinda.`, action: { label: 'Mover a bolsillo', go: 'pockets' } });
   }
 
-  // 8. Fin de periodo: sobrante del Disponible
+  // 8. Fin de periodo: sobrante del Día a día
   if (left <= 3 && d.remaining > 50000) {
-    add({ id: 'disp_left', level: 'good', prio: 52, title: `${phrase('good')} Te sobra Disponible.`, text: `Quedan ${fmt(d.remaining)} del Disponible y faltan ${left} días. Puedes darte un gusto sin culpa o adelantarle a la ${main?.name.toLowerCase() || 'meta'}. Tú decides, rey.` });
+    add({ id: 'disp_left', level: 'good', prio: 52, title: `${phrase('good')} Te sobra Día a día.`, text: `Quedan ${fmt(d.remaining)} del Día a día y faltan ${left} días. Puedes darte un gusto sin culpa o adelantarle a la ${main?.name.toLowerCase() || 'meta'}. Tú decides, rey.` });
   }
 
   // 9. Respaldo
@@ -198,6 +230,7 @@ export function reactTo(tx) {
   if (tx.type === 'income') return `${phrase('income')} ${fmt(tx.amount, st.account(tx.account)?.currency)} en ${st.account(tx.account)?.name}.`;
   if (tx.type === 'transfer') return `${phrase('logged')} ${fmt(tx.amount, st.account(tx.account)?.currency)} de ${st.account(tx.account)?.name} a ${st.account(tx.toAccount)?.name}.`;
   if (tx.type !== 'expense') return phrase('logged');
+  if (tx.pocket && st.category(tx.category)?.block !== 'disp') return `${phrase('logged')} Salió de ${st.pocket(tx.pocket)?.emoji} ${st.pocket(tx.pocket)?.name}: te quedan ${fmtShort(st.pocketBalance(tx.pocket))}.`;
   if (tx.recurring) {
     const item = st.checklist(p).find((c) => c.id === tx.recurring);
     return item?.done ? `${phrase('paid')} ${item.name} quedó listo.` : `${phrase('logged')} Abonaste a ${item?.name}: van ${fmtShort(item?.paid)} de ${fmtShort(item?.amount)}.`;
@@ -206,11 +239,12 @@ export function reactTo(tx) {
   const c = st.item(tx.category, tx.item);
   if (g?.block === 'disp') {
     const d = disponibleInfo(p);
-    if (d.remaining < 0) return `${phrase('scold')} Ya te pasaste ${fmtShort(-d.remaining)} del Disponible.`;
-    if (d.used > d.frac + 0.15) return `${phrase('warn')} Te quedan ${fmtShort(d.remaining)} del Disponible: ${fmtShort(d.perDay)} por día.`;
-    return `${phrase('logged')} Te quedan ${fmtShort(d.remaining)} del Disponible (${fmtShort(d.perDay)}/día).`;
+    if (tx.pocket) return `${phrase('logged')} Salió de ${st.pocket(tx.pocket)?.name}: te quedan ${fmtShort(st.pocketBalance(tx.pocket))}.`;
+    if (d.weekLeft < 0) return `${phrase('scold')} Esta semana ya te pasaste ${fmtShort(-d.weekLeft)} del Día a día. Lo que te pasas se descuenta de la próxima.`;
+    if (d.weekLeft < d.weekBudget * 0.25) return `${phrase('warn')} Esta semana te quedan ${fmtShort(d.weekLeft)} del Día a día, hasta el ${fmtDate(d.weekEnd)}.`;
+    return `${phrase('logged')} Esta semana te quedan ${fmtShort(d.weekLeft)} del Día a día.`;
   }
-  if (g?.block === 'gastos' && c?.cap) {
+  if (c?.cap) {
     const s = st.spentByItem(p)[`${g.id}/${c.id}`] || 0;
     if (s > c.cap) return `${phrase('warn')} ${c.name} ya pasó el tope: ${fmtShort(s)} de ${fmtShort(c.cap)}.`;
     return `${phrase('logged')} ${c.name}: ${fmtShort(s)} de ${fmtShort(c.cap)}.`;
@@ -224,7 +258,7 @@ export function statusText() {
   const d = disponibleInfo(p);
   const accs = st.activeAccounts().map((a) => `${a.name}: ${fmt(st.balance(a.id), a.currency)}`).join('\n');
   const pend = st.checklist(p).filter((c) => !c.done);
-  return `${greeting()} Así vamos:\n\n${accs}\n\nPatrimonio: ${fmt(st.netWorthCOP())}\nDisponible: te quedan ${fmt(d.remaining)} (${fmt(d.perDay)}/día por ${d.daysLeft} días).${st.S().settings.nequiTarget ? `\nColchón Nequi: ${fmt(st.balance('nequi'))} de ${fmt(st.S().settings.nequiTarget)}.` : ''}\nCompromisos pendientes: ${pend.length ? pend.length + ' por ' + fmt(pend.reduce((s, c) => s + c.amount - c.paid, 0)) : 'ninguno, ¡todo pago!'}`;
+  return `${greeting()} Así vamos:\n\n${accs}\n\nPatrimonio: ${fmt(st.netWorthCOP())}\nDía a día: te quedan ${fmt(d.remaining)} (${fmt(d.perDay)}/día por ${d.daysLeft} días).${st.S().settings.nequiTarget ? `\nColchón Nequi: ${fmt(st.balance('nequi'))} de ${fmt(st.S().settings.nequiTarget)}.` : ''}\nCompromisos pendientes: ${pend.length ? pend.length + ' por ' + fmt(pend.reduce((s, c) => s + c.amount - c.paid, 0)) : 'ninguno, ¡todo pago!'}`;
 }
 
 export function pendingText() {
@@ -236,7 +270,7 @@ export function pendingText() {
 
 export function adviceText() {
   const list = adviceList().filter((a) => a.id !== 'allgood');
-  if (!list.length) return `${phrase('good')} La verdad vas bien. Sigue anotando todo y no te descuides con el Disponible.`;
+  if (!list.length) return `${phrase('good')} La verdad vas bien. Sigue anotando todo y no te descuides con el Día a día.`;
   const top = list.slice(0, 3);
   return `${phrase('advice')}\n\n${top.map((a) => `• ${a.title.replace(/\.$/, '')}: ${a.text}`).join('\n\n')}`;
 }
@@ -250,7 +284,7 @@ export function goalText() {
   let head;
   if (!g.target) head = `${main.emoji} ${main.name}: llevas ${fmt(g.saved)}, pero no le has puesto meta. Ponle número en Plan › Bolsillos y te digo si vamos bien.`;
   else if (!g.missing) head = `¡Sí, rey, llegamos! ${phrase('good')} ${main.emoji} ${main.name}: ${fmt(g.saved)} de ${fmt(g.target)}.`;
-  else head = `Todavía no, mi llave, pero vamos. ${main.emoji} ${main.name}: ${fmt(g.saved)} de ${fmt(g.target)} (${Math.round(g.progress * 100)} %). Faltan ${fmt(g.missing)}${g.pays ? `: ${fmt(g.perPay)} por pago en los próximos ${g.pays}` : ' y ya no quedan pagos antes de la fecha: toca recortar stand-by o Disponible'}.`;
+  else head = `Todavía no, mi llave, pero vamos. ${main.emoji} ${main.name}: ${fmt(g.saved)} de ${fmt(g.target)} (${Math.round(g.progress * 100)} %). Faltan ${fmt(g.missing)}${g.pays ? `: ${fmt(g.perPay)} por pago en los próximos ${g.pays}` : ' y ya no quedan pagos antes de la fecha: toca recortar stand-by o Día a día'}.`;
   const rest = goals.filter((x) => x !== main).map((x) => {
     const gi = goalInfo(x);
     return `• ${x.emoji} ${x.name}: ${fmt(gi.saved)}${gi.target ? ` de ${fmt(gi.target)}${gi.missing ? '' : ' ✓'}` : ''}`;
@@ -266,17 +300,17 @@ export function brokeText() {
   const p = st.currentPeriod();
   const d = disponibleInfo(p);
   const nuFree = st.freeInAccount('nu');
-  if (d.remaining > 0) return `Ey, tranquilo mi llave, que pelado pelado no estás. Te quedan ${fmt(d.remaining)} del Disponible: ${fmt(d.perDay)} por día hasta el ${fmtDate(p.end)}. Lo que sí: aguanta los antojos unos días y llegas sobrado.`;
-  return `Ajá, te la tiro plena: el Disponible ya se acabó (te pasaste ${fmt(-d.remaining)}). En NU hay ${fmt(Math.max(0, nuFree))} libres, pero eso es pa' gasolina, mercado e imprevistos. Aguanta hasta el ${fmtDate(p.nextPay)} que cae el pago. Moral de perro, que ya casi.`;
+  if (d.remaining > 0) return `Ey, tranquilo mi llave, que pelado pelado no estás. Te quedan ${fmt(d.remaining)} del Día a día: ${fmt(d.perDay)} por día hasta el ${fmtDate(p.end)}. Lo que sí: aguanta los antojos unos días y llegas sobrado.`;
+  return `Ajá, te la tiro plena: el Día a día ya se acabó (te pasaste ${fmt(-d.remaining)}). En NU hay ${fmt(Math.max(0, nuFree))} libres, pero eso es pa' gasolina, mercado e imprevistos. Aguanta hasta el ${fmtDate(p.nextPay)} que cae el pago. Moral de perro, que ya casi.`;
 }
 
 export function affordText(amount) {
   const p = st.currentPeriod();
   const d = disponibleInfo(p);
-  if (!amount) return `Dime cuánto, mi llave. Por ahora te quedan ${fmt(Math.max(0, d.remaining))} del Disponible (${fmt(d.perDay)} por día).`;
-  if (amount <= d.remaining - d.perDay * Math.max(0, d.daysLeft - 1) * 0.5) return `${phrase('good')} Sí te alcanza: después de gastar ${fmt(amount)} te quedan ${fmt(d.remaining - amount)} del Disponible pa' ${d.daysLeft} días.`;
+  if (!amount) return `Dime cuánto, mi llave. Por ahora te quedan ${fmt(Math.max(0, d.remaining))} del Día a día (${fmt(d.perDay)} por día).`;
+  if (amount <= d.remaining - d.perDay * Math.max(0, d.daysLeft - 1) * 0.5) return `${phrase('good')} Sí te alcanza: después de gastar ${fmt(amount)} te quedan ${fmt(d.remaining - amount)} del Día a día pa' ${d.daysLeft} días.`;
   if (amount <= d.remaining) return `Te alcanza, pero justico: quedarías con ${fmt(d.remaining - amount)} pa' ${d.daysLeft} días (${fmt((d.remaining - amount) / Math.max(1, d.daysLeft))} por día). Si vas, que valga la pena.`;
-  return `${phrase('warn')} No te alcanza del Disponible: te quedan ${fmt(Math.max(0, d.remaining))} y eso cuesta ${fmt(amount)}. Si lo haces, sale de otro bolsillo. ¿Seguro, rey?`;
+  return `${phrase('warn')} No te alcanza del Día a día: te quedan ${fmt(Math.max(0, d.remaining))} y eso cuesta ${fmt(amount)}. Si lo haces, sale de otro bolsillo. ¿Seguro, rey?`;
 }
 
 export function topText() {

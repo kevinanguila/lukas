@@ -5,19 +5,29 @@
 //   Detalle (ítem)     → cada cosa concreta, con su tope, su día de pago y si está paga o no.
 
 export const BLOCKS = {
-  comp: { id: 'comp', name: 'Compromisos', short: 'Compromisos', color: 'var(--ring-violet)', hint: 'Fijos e innegociables' },
-  ahorro: { id: 'ahorro', name: 'Ahorro y bolsillos', short: 'Ahorro', color: 'var(--ring-green)', hint: 'Mudanza, bolsillos y USD' },
+  comp: { id: 'comp', name: 'Lo fijo', short: 'Lo fijo', color: 'var(--ring-violet)', hint: 'Lo que se paga sí o sí: compromisos, mercado, transporte e imprevistos' },
+  ahorro: { id: 'ahorro', name: 'Bolsillos', short: 'Bolsillos', color: 'var(--ring-green)', hint: 'Mudanza, Diciembre, Lia y USD' },
   gastos: { id: 'gastos', name: 'Gastos', short: 'Gastos', color: 'var(--ring-orange)', hint: 'Necesarios, con tope' },
-  disp: { id: 'disp', name: 'Disponible', short: 'Disponible', color: 'var(--ring-teal)', hint: 'Tu plata sin culpa' },
+  disp: { id: 'disp', name: 'Día a día', short: 'Día a día', color: 'var(--ring-teal)', hint: 'Tu plata sin culpa, por semana' },
 };
 
-export const SEED_VERSION = 5;
+export const SEED_VERSION = 6;
+
+// v6: simplificación. 4 sobres: Mudanza · Lo fijo · Día a día · Diciembre
+export const DIC_GUIDE = [
+  { name: 'Regalos (Sharol y los demás)', amount: 700000 },
+  { name: 'Medellín', amount: 450000 },
+  { name: 'Frías y fiestas', amount: 400000 },
+  { name: 'Cumpleaños (28)', amount: 200000 },
+];
+export const DICIEMBRE_POCKET = () => ({ id: 'p_diciembre', name: 'Diciembre', emoji: '🎄', account: 'nu', target: 0, deadline: '2026-12-31', absorbsPeriod: '2026-12', linkItems: ['regalos', 'eventos', 'viajes', 'salidas'], guide: DIC_GUIDE, note: 'Regalos, Medellín, frías y fiestas y tu cumple. Todo junto: tú decides en qué' });
+export const FIXED_GROUPS = ['transporte', 'mercado', 'imprevistos', 'salud', 'casa', 'eventos', 'viajes'];
 
 // v5: ahijada (bolsillo que se acumula, $100.000/mes desde enero), "Gasolina y transporte" y bolsillos de diciembre
 export const GAS_ITEM = () => ({ id: 'gasolina', name: 'Gasolina y transporte', emoji: '⛽', keywords: ['gasolina', 'tanqueo', 'tanquear', 'tanquee', 'tanqueé', 'tanquie', 'tankie', 'tankee', 'gasolinera', 'terpel', 'primax', 'combustible', 'echar gasolina', 'uber', 'didi', 'taxi', 'indriver', 'indrive', 'cabify', 'carrera', 'transporte', 'bus', 'transmetro', 'buseta', 'colectivo'], cap: 220000, account: 'nu' });
-export const AHIJADA_ITEM = () => ({ id: 'ahijada', name: 'Ahijada', emoji: '👧', keywords: ['ahijada', 'mi ahijada', 'la niña', 'padrino'] });
+export const AHIJADA_ITEM = () => ({ id: 'ahijada', name: 'Lia', emoji: '👧', keywords: ['lia', 'ahijada', 'mi ahijada', 'la niña', 'padrino'] });
 export const DIC_POCKETS = () => [
-  { id: 'p_ahijada', name: 'Ahijada', emoji: '👧', account: 'nu', target: 0, deadline: null, monthly: 100000, startPeriod: '2027-01', linkItem: 'ahijada', note: 'Su plata: planes, detalles o lo que necesite. Lo que no se gaste se acumula pa\' ella' },
+  { id: 'p_ahijada', name: 'Lia', emoji: '👧', account: 'nu', target: 0, deadline: null, monthly: 100000, startPeriod: '2027-01', linkItem: 'ahijada', note: 'Su plata: planes, detalles o lo que necesite. Lo que no se gaste se acumula pa\' ella' },
   { id: 'p_frias', name: 'Frías y fiestas', emoji: '🍻', account: 'nu', target: 500000, deadline: '2026-12-31', note: 'Salidas, trago, el 24 y el 31' },
   { id: 'p_cumple', name: 'Cumpleaños', emoji: '🎂', account: 'nu', target: 300000, deadline: '2026-12-28', note: 'Tu cumple: llega con plata y sin contar pesos' },
 ];
@@ -66,29 +76,28 @@ export function seedCategories() {
     ]),
 
     // ---------- Gastos (necesarios, con tope) ----------
-    cat('transporte', 'Transporte', 'gastos', '🚗', [
+    cat('transporte', 'Transporte', 'comp', '🚗', [
       GAS_ITEM(),
-      it('lavada', 'Lavada del carro', '🚿', ['lavada', 'lavar el carro', 'lavadero', 'lave el carro', 'lavé el carro', 'lavaron'], { cap: 40000, account: 'nu' }),
       it('pateos', 'Pateos', '🛵', ['pateo', 'pateos', 'mototaxi', 'moto']),
       it('carro', 'Peajes, parqueo y taller', '🅿️', ['peaje', 'parqueadero', 'parqueo', 'taller', 'mecanico', 'mecánico', 'llanta', 'aceite', 'soat', 'tecnomecanica', 'tecnomecánica', 'revision']),
     ]),
-    cat('mercado', 'Mercado', 'gastos', '🛒', [
+    cat('mercado', 'Mercado', 'comp', '🛒', [
       it('mercado', 'Mercado', '🛒', ['mercado', 'huevos', 'leche', 'olimpica', 'olímpica', 'exito', 'éxito', 'd1', 'ara', 'supermercado', 'pan', 'arroz', 'carne', 'pollo crudo', 'verduras', 'fruta', 'frutas', 'isimo', 'jumbo'], { cap: 70000, account: 'nu' }),
     ]),
-    cat('imprevistos', 'Imprevistos', 'gastos', '⚠️', [
+    cat('imprevistos', 'Imprevistos', 'comp', '⚠️', [
       it('imprevisto', 'Imprevistos', '⚠️', ['imprevisto', 'imprevistos', 'urgencia', 'emergencia', 'arreglo', 'daño', 'se daño', 'se dañó', 'multa', 'comparendo'], { cap: 150000, account: 'nu' }),
     ]),
-    cat('salud', 'Salud', 'gastos', '💊', [
+    cat('salud', 'Salud', 'comp', '💊', [
       it('salud', 'Droguería y médico', '💊', ['drogueria', 'droguería', 'farmacia', 'medicina', 'medicamento', 'medico', 'médico', 'cita', 'pastillas', 'odontologo', 'odontólogo', 'examen', 'laboratorio']),
     ]),
-    cat('casa', 'Cosas de la casa', 'gastos', '🧹', [
+    cat('casa', 'Cosas de la casa', 'comp', '🧹', [
       it('casa', 'Aseo y cosas de la casa', '🧹', ['aseo', 'detergente', 'jabon', 'jabón', 'mueble', 'escoba', 'trapero', 'bombillo', 'ferreteria', 'ferretería', 'papel higienico', 'papel higiénico']),
     ]),
-    cat('eventos', 'Eventos y regalos', 'gastos', '🎁', [
+    cat('eventos', 'Eventos y regalos', 'comp', '🎁', [
       it('eventos', 'Eventos', '🎟️', ['evento', 'boleta', 'boletas', 'concierto', 'salsa', 'viva la salsa', 'entrada', 'festival', 'carnaval', 'halloween']),
       it('regalos', 'Regalos', '🎁', ['regalo', 'regalos', 'navidad', 'cumpleaños', 'cumple', 'detalle', 'aniversario', 'amor y amistad']),
     ]),
-    cat('viajes', 'Viajes', 'gastos', '✈️', [
+    cat('viajes', 'Viajes', 'comp', '✈️', [
       it('viajes', 'Viajes', '✈️', ['viaje', 'medellin', 'medellín', 'tiquete', 'tiquetes', 'hotel', 'airbnb', 'vuelo', 'hospedaje']),
     ]),
 
@@ -164,14 +173,13 @@ export function seedState() {
     pockets: [
       { id: 'p_mudanza', name: 'Mudanza', emoji: '📦', account: 'nu', target: 0, deadline: '2027-01-15', main: true, note: 'Itagüí o Envigado · por ahora también es tu emergencia' },
       { id: 'p_standby', name: 'Stand-by', emoji: '⏸️', account: 'nu', target: 0, deadline: null, periodic: true, note: 'Planes por definir. Lo que sobre se va a la mudanza' },
-      { id: 'p_medellin', name: 'Medellín', emoji: '🚠', account: 'nu', target: 500000, deadline: '2026-12-05', note: 'Todo pago: esto es pa\' gastar allá' },
-      { id: 'p_navidad', name: 'Navidad', emoji: '🎄', account: 'nu', target: 400000, deadline: '2026-12-24', note: 'Regalos (incluye el de tu ahijada)' },
-      ...DIC_POCKETS(),
+      ...DIC_POCKETS().filter((x) => x.id === 'p_ahijada'),
+      DICIEMBRE_POCKET(),
     ],
     // Plantilla del reparto del día de pago (montos sugeridos)
     planTemplate: {
       arqUSD: 0,
-      pockets: { p_standby: 0, p_medellin: 500000, p_navidad: 400000, p_frias: 500000, p_cumple: 300000 },
+      pockets: { p_standby: 0, p_mudanza: 1000000 },
     },
     plans: {}, // por periodo
     transactions: [],

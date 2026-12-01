@@ -36,7 +36,7 @@ function catGrid(type, selected, selItem) {
       <div class="chips" style="flex-wrap:wrap">${c.items.map((i) => `<button class="chip ${i.id === selItem ? 'on' : 'soft'}" data-item="${i.id}">${i.emoji} ${esc(i.name)}</button>`).join('')}</div>`;
   };
   if (type === 'income') return `<div class="chips mt12" style="flex-wrap:wrap">${S.categories.filter((c) => c.block === 'ingreso').map(chip).join('')}</div>`;
-  return ['disp', 'gastos', 'comp'].map((b) => `
+  return ['disp', 'gastos', 'comp'].filter((b) => S.categories.some((c) => c.block === b)).map((b) => `
     <p class="tiny muted strong" style="margin:12px 4px 6px"><span class="dot" style="background:${BLOCKS[b].color}"></span> ${BLOCKS[b].name.toUpperCase()}</p>
     <div class="chips" style="flex-wrap:wrap">${S.categories.filter((c) => c.block === b).map(chip).join('')}</div>`).join('') + items();
 }

@@ -1,5 +1,5 @@
 // Estado de la app, persistencia local y cálculos.
-import { seedState, seedCategories, seedRecurring, V1_MAP, SEED_VERSION, NEQUI_ITEMS, ANDREA_DIC, GAS_ITEM, AHIJADA_ITEM, DIC_POCKETS } from './seed.js';
+import { seedState, seedCategories, seedRecurring, V1_MAP, SEED_VERSION, NEQUI_ITEMS, ANDREA_DIC, GAS_ITEM, AHIJADA_ITEM, DIC_POCKETS, DICIEMBRE_POCKET, FIXED_GROUPS } from './seed.js';
 import { periodOf, todayISO, dueDateIn, daysBetween } from './dates.js';
 
 const KEY = 'lukas.v1';
@@ -78,6 +78,36 @@ function migrate(s) {
     s.planTemplate.pockets = { ...s.planTemplate.pockets, p_standby: 0, p_medellin: 500000, p_navidad: 400000, p_frias: 500000, p_cumple: 300000 };
     if (s.settings.disponible === 550000) s.settings.disponible = 400000;
     for (const w of Object.keys(s.learned || {})) if (s.learned[w] === 'transporte/taxi') s.learned[w] = 'transporte/gasolina';
+    s.version = 5;
+  }
+  // v5 → v6: 4 sobres. Lo fijo absorbe los "topes", sale la lavada, Diciembre junta 4 bolsillos, Lia
+  if (s.version < 6) {
+    for (const c of s.categories) if (FIXED_GROUPS.includes(c.id) && c.block === 'gastos') c.block = 'comp';
+    const tr = s.categories.find((c) => c.id === 'transporte');
+    if (tr) tr.items = tr.items.filter((i) => i.id !== 'lavada');
+    for (const t of s.transactions) if (t.category === 'transporte' && t.item === 'lavada') t.item = 'gasolina';
+    const ahi = s.categories.find((c) => c.id === 'familia')?.items?.find((i) => i.id === 'ahijada');
+    if (ahi) { ahi.name = 'Lia'; if (!ahi.keywords.includes('lia')) ahi.keywords.unshift('lia'); }
+    const pl = s.pockets.find((x) => x.id === 'p_ahijada');
+    if (pl) pl.name = 'Lia';
+    if (!s.pockets.some((x) => x.id === 'p_diciembre')) s.pockets.push(DICIEMBRE_POCKET());
+    const today = new Date().toISOString().slice(0, 10);
+    for (const id of ['p_medellin', 'p_navidad', 'p_frias', 'p_cumple']) {
+      const old = s.pockets.find((x) => x.id === id);
+      if (!old || old.archived) continue;
+      // lo que ya hubiera apartado pasa a Diciembre
+      let bal = 0;
+      for (const t of s.transactions) {
+        if (t.type === 'alloc') { if (t.pocket === id) bal += t.amount; if (t.fromPocket === id) bal -= t.amount; }
+        if (t.type === 'expense' && t.pocket === id) bal -= t.amount;
+      }
+      if (bal > 0) s.transactions.push({ id: `tx_v6_${id}`, type: 'alloc', pocket: 'p_diciembre', fromPocket: id, amount: bal, date: today, createdAt: Date.now(), note: 'Se juntó en Diciembre' });
+      old.archived = true;
+    }
+    s.planTemplate = s.planTemplate || { arqUSD: 0, pockets: {} };
+    const tp = { ...s.planTemplate.pockets };
+    for (const id of ['p_medellin', 'p_navidad', 'p_frias', 'p_cumple', 'p_diciembre']) delete tp[id];
+    s.planTemplate.pockets = { ...tp, p_standby: 0, p_mudanza: 1000000 };
     s.version = SEED_VERSION;
   }
   return s;
@@ -129,7 +159,7 @@ export function addTx(tx) {
   const t = { id: uid('tx'), date: todayISO(), createdAt: Date.now(), ...tx };
   // Gastos de un detalle con bolsillo propio (ej. Ahijada) salen de ese bolsillo
   if (t.type === 'expense' && !t.pocket && t.item) {
-    const linked = state.pockets.find((p) => !p.archived && p.linkItem === t.item);
+    const linked = state.pockets.find((p) => !p.archived && (p.linkItem === t.item || (p.linkItems || []).includes(t.item)) && (!p.deadline || t.date <= p.deadline));
     if (linked) t.pocket = linked.id;
   }
   state.transactions.push(t);
@@ -232,8 +262,8 @@ export function recurringInBlock(block) {
 export function commitmentsFor(accId) {
   return state.recurring.filter((r) => appliesTo(r) && r.account === accId).reduce((s, r) => s + r.amount, 0);
 }
-export function capsTotal() {
-  return allItems().filter(({ cat, item }) => cat.block === 'gastos' && item.cap).reduce((s, { item }) => s + item.cap, 0);
+export function capsTotal(block = null) {
+  return allItems().filter(({ cat, item }) => item.cap && cat.block !== 'ingreso' && (!block || cat.block === block)).reduce((s, { item }) => s + item.cap, 0);
 }
 export function spentByItem(p) {
   const out = {};
@@ -293,7 +323,8 @@ export function checklist(p) {
 export function blockSummary(p) {
   const spent = { comp: 0, gastos: 0, disp: 0, ahorro: 0 };
   for (const t of txInPeriod(p)) {
-    if (t.type === 'expense' && !t.adjust) {
+    // Lo que sale de un bolsillo (Diciembre, Lia…) no cuenta contra Lo fijo ni el Día a día
+    if (t.type === 'expense' && !t.adjust && !t.pocket) {
       const b = blockOf(t);
       if (spent[b] !== undefined) spent[b] += toCOP(t.amount, account(t.account)?.currency);
     }
@@ -304,8 +335,8 @@ export function blockSummary(p) {
   const plan = state.plans[p.key];
   const ahorroPlan = plan ? Object.values(plan.pockets || {}).reduce((s, v) => s + (v || 0), 0) + (plan.arqUSD || 0) * usdRate() : 0;
   return {
-    comp: { spent: spent.comp, budget: recurringInBlock('comp') },
-    gastos: { spent: spent.gastos, budget: capsTotal() + recurringInBlock('gastos') },
+    comp: { spent: spent.comp, budget: recurringInBlock('comp') + capsTotal('comp') },
+    gastos: { spent: spent.gastos, budget: capsTotal('gastos') + recurringInBlock('gastos') },
     disp: { spent: spent.disp, budget: state.settings.disponible },
     ahorro: { spent: spent.ahorro, budget: ahorroPlan || spent.ahorro || 1 },
   };
@@ -322,3 +353,4 @@ export function paydayDone(p) {
 }
 
 export const currentPeriod = () => periodOf(todayISO());
+export const absorberPocket = (p = currentPeriod()) => state.pockets.find((x) => !x.archived && x.absorbsPeriod === p.key) || state.pockets.find((x) => x.main && !x.archived);

@@ -1,10 +1,10 @@
-// Inicio: saludo de Lukas, patrimonio, Disponible, anillos de bloques, checklist y últimos movimientos.
+// Inicio: saludo de Lukas, patrimonio, Día a día, anillos de bloques, checklist y últimos movimientos.
 import * as st from '../store.js';
 import { nav } from '../nav.js';
 import { fmt, fmtShort } from '../money.js';
 import { periodLabel, fmtDate, relDay } from '../dates.js';
 import { esc, icon, rings, bar, $, $$, toast, haptic } from '../ui.js';
-import { greeting, adviceList, disponibleInfo, dismiss, phrase } from '../lukas.js';
+import { greeting, adviceList, disponibleInfo, dismiss, phrase, envelopes } from '../lukas.js';
 import { BLOCKS } from '../seed.js';
 import { txRow, openTxForm } from './txform.js';
 import { payCommitment } from './checklist.js';
@@ -51,24 +51,20 @@ export function render() {
       <p class="eyebrow">Patrimonio</p>
       <div class="hero-money">${fmt(st.netWorthCOP())}</div>
       <p class="small muted" style="margin:4px 0 0">ARQ convertido a ${fmt(st.usdRate())} por dólar.</p>
-      <div class="mt16 stack gap8">
-        <div class="row between small"><span><span class="dot" style="background:var(--ring-teal)"></span> Disponible</span><span class="num"><strong>${fmt(Math.max(0, d.remaining))}</strong> <span class="muted">de ${fmtShort(d.budget)}</span></span></div>
-        ${bar(d.used, 'var(--ring-teal)')}
-        <p class="small muted" style="margin:0">${d.remaining >= 0 ? `Puedes gastar <strong class="num" style="color:var(--ink)">${fmt(d.perDay)}</strong> al día por ${d.daysLeft} días.` : `Te pasaste ${fmt(-d.remaining)}.`}</p>
-      </div>
     </article>
 
-    <div class="section-title"><h2>Tu mes.</h2><button class="link" data-tab="plan">Ver plan ${icon('chevron', 16)}</button></div>
-    <article class="card">
-      <div class="rings-wrap">
-        ${rings(ringItems, 116)}
-        <div class="legend">
-          ${order.map((k) => `<div class="legend-row"><span class="dot" style="background:${BLOCKS[k].color}"></span><div class="grow"><div>${BLOCKS[k].short}</div><div class="val">${fmtShort(bs[k].spent)} <span>de ${fmtShort(bs[k].budget > 1 ? bs[k].budget : 0)}</span></div></div></div>`).join('')}
-        </div>
-      </div>
+    <div class="section-title"><h2>Tus sobres.</h2><button class="link" data-tab="plan">Ver detalle ${icon('chevron', 16)}</button></div>
+    <article class="card" style="padding:8px 22px">
+      ${envelopes(p).map((e, i) => `
+        <div ${e.pocket ? `data-env-pocket="${e.pocket}"` : ''} style="padding:14px 0;${i ? 'border-top:1px solid var(--pebble);' : ''}${e.pocket ? 'cursor:pointer' : ''}">
+          <div class="row between"><span class="row" style="gap:8px"><span style="font-size:20px">${e.emoji}</span><strong>${esc(e.name)}</strong></span><span class="h3 num" style="color:${e.left < 0 ? 'var(--ring-orange)' : 'var(--ink)'}">${e.left < 0 ? '−' : ''}${fmt(Math.abs(e.left))}</span></div>
+          <div class="row between tiny muted" style="margin:2px 0 6px"><span>${e.spentMode ? (e.left < 0 ? 'Te pasaste' : 'Te queda') : 'Guardado'}</span><span class="right">${esc(e.sub)}</span></div>
+          ${bar(Math.min(1, Math.max(0, e.value)), e.color)}
+          ${e.pocket && st.pocket(e.pocket)?.guide ? `<p class="tiny muted" style="margin:6px 0 0">Guía: ${st.pocket(e.pocket).guide.map((g) => `${esc(g.name.split(' (')[0])} ~${fmtShort(g.amount)}`).join(' · ')}</p>` : ''}
+        </div>`).join('')}
     </article>
 
-    <div class="section-title" id="checklist"><h2>Compromisos.</h2><span class="small muted">${doneCount} de ${cl.length} listos</span></div>
+    <div class="section-title" id="checklist"><h2>Pagos del mes.</h2><span class="small muted">${doneCount} de ${cl.length} listos</span></div>
     <article class="card tight">
       <ul class="list">
         ${groupedChecklist(cl) || '<li class="empty">No hay compromisos activos.</li>'}

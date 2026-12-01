@@ -32,15 +32,15 @@ export function openPayday(opts = {}) {
   const s = sheet('', { tall: true });
 
   const dispNU = () => ((S.settings.disponibleAccount || 'nu') === 'nu' ? S.settings.disponible : 0);
-  // Giro a Nequi: lo que falte para volver al colchón (o compromisos + Disponible si el Disponible vive en Nequi)
+  // Giro a Nequi: lo que falte para volver al colchón (o compromisos + Día a día si el Día a día vive en Nequi)
   const nequiNeed = () => (dispNU() ? Math.max(0, (S.settings.nequiTarget || 0) - Math.max(0, st.balance('nequi'))) : st.commitmentsFor('nequi') + S.settings.disponible);
-  const capsNU = () => st.allItems().filter(({ cat, item }) => cat.block === 'gastos' && item.cap && (item.account || 'nu') === 'nu').reduce((a, { item }) => a + item.cap, 0);
-  const main = () => S.pockets.find((x) => x.main && !x.archived);
-  const others = () => S.pockets.filter((x) => !x.main && !x.archived && x.account === 'nu');
+  const capsNU = () => st.allItems().filter(({ cat, item }) => cat.block !== 'ingreso' && item.cap && (item.account || 'nu') === 'nu').reduce((a, { item }) => a + item.cap, 0);
+  const main = () => st.absorberPocket(p);
+  const others = () => S.pockets.filter((x) => x.id !== main()?.id && !x.archived && x.account === 'nu').sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0));
   const compNU = () => st.commitmentsFor('nu');
   const recvName = () => st.account(data.recv)?.name || 'NU';
   const keep = () => (data.recv === 'nu' ? 0 : data.keep);
-  const absorber = () => data.cop - data.giro - keep() - capsNU() - compNU() - dispNU() - Object.entries(data.pockets).reduce((a, [pid, v]) => a + (st.pocket(pid) && !st.pocket(pid).archived && !st.pocket(pid).main ? v : 0), 0);
+  const absorber = () => data.cop - data.giro - keep() - capsNU() - compNU() - dispNU() - Object.entries(data.pockets).reduce((a, [pid, v]) => a + (st.pocket(pid) && !st.pocket(pid).archived && pid !== main()?.id ? v : 0), 0);
 
   // Sobrantes del periodo anterior: bolsillos que se renuevan cada mes
   const prev = prevPeriod(p);
@@ -155,18 +155,18 @@ export function openPayday(opts = {}) {
           ${dispNU() ? `<div class="row between small"><span class="muted">Colchón que quieres en Nequi</span><span class="num">${fmt(S.settings.nequiTarget || 0)}</span></div>
           <div class="row between small mt8"><span class="muted">Nequi tiene hoy</span><span class="num">${fmt(nequiNow)}</span></div>
           <p class="tiny muted" style="margin:6px 0 0">Ahí salen pateos, iCloud y HBO (${fmt(st.commitmentsFor('nequi'))} al mes) y el efectivo.</p>` : `<div class="row between small"><span class="muted">Compromisos por Nequi</span><span class="num">${fmt(st.commitmentsFor('nequi'))}</span></div>
-          <div class="row between small mt8"><span class="muted">Disponible</span><span class="num">${fmt(S.settings.disponible)}</span></div>`}
+          <div class="row between small mt8"><span class="muted">Día a día</span><span class="num">${fmt(S.settings.disponible)}</span></div>`}
           <div class="field mt12" style="background:var(--fog)"><label>Giro único ${esc(recvName())} → Nequi</label><input inputmode="numeric" data-amount="COP" id="giro" value="${formatInput(String(data.giro))}"/></div>
           ${nequiNow > 0 && !dispNU() ? `<button class="link mt8" id="minusNequi">Nequi ya tiene ${fmt(nequiNow)}: restarlo del giro</button>` : ''}
         </article>
 
         <div class="section-title"><h2><span class="dot" style="background:#8668ff"></span> Se queda en NU.</h2></div>
         <article class="card">
-          ${compNU() ? `<div class="row between small"><span class="muted">Compromisos desde NU</span><span class="num">${fmt(compNU())}</span></div>` : ''}
-          <div class="row between small ${compNU() ? 'mt8' : ''}"><span class="muted">Gastos con tope (gasolina, lavada, mercado, imprevistos)</span><span class="num">${fmt(capsNU())}</span></div>
-          ${dispNU() ? `<div class="row between small mt8"><span class="muted">🟢 Disponible (tu plata sin culpa)</span><span class="num">${fmt(dispNU())}</span></div>` : ''}
+          <div class="row between small"><span class="muted">🧾 Lo fijo: compromisos de NU</span><span class="num">${fmt(compNU())}</span></div>
+          <div class="row between small mt8"><span class="muted">🧾 Lo fijo: mercado, transporte e imprevistos</span><span class="num">${fmt(capsNU())}</span></div>
+          ${dispNU() ? `<div class="row between small mt8"><span class="muted">🟢 Día a día (${fmt(dispNU() / 4)} por semana)</span><span class="num">${fmt(dispNU())}</span></div>` : ''}
           ${others().map((x) => `<div class="field mt8" style="background:var(--fog)"><label>${x.emoji} ${esc(x.name)}${x.target ? ` · meta ${fmtShort(x.target)}, lleva ${fmtShort(st.pocketBalance(x.id))}` : ''}</label><input inputmode="numeric" data-amount="COP" data-pk="${x.id}" value="${data.pockets[x.id] ? formatInput(String(data.pockets[x.id])) : ''}" placeholder="0"/></div>`).join('')}
-          ${m ? `<div class="row between mt12" style="padding-top:10px;border-top:1px solid var(--pebble)"><span><strong>${m.emoji} ${esc(m.name)}</strong><br><span class="tiny muted">Recibe lo que quede</span></span><strong class="num h3" id="rest" style="color:${rest < 0 ? 'var(--ring-orange)' : 'var(--ink)'}">${fmt(rest)}</strong></div>` : ''}
+          ${m ? `<div class="row between mt12" style="padding-top:10px;border-top:1px solid var(--pebble)"><span><strong>${m.emoji} ${esc(m.name)}</strong><br><span class="tiny muted">${m.main ? 'Recibe lo que quede' : 'Recibe lo que quede · tú decides en qué se va'}</span></span><strong class="num h3" id="rest" style="color:${rest < 0 ? 'var(--ring-orange)' : 'var(--ink)'}">${fmt(rest)}</strong></div>` : ''}
         </article>
 
         ${data.arqUSD ? `<div class="section-title"><h2><span class="dot" style="background:#03aa49"></span> En ARQ.</h2></div><article class="card"><div class="row between"><span>Ahorro en dólares</span><strong class="num">${fmt(data.arqGot || data.arqUSD, 'USD')}</strong></div></article>` : ''}
@@ -203,18 +203,19 @@ export function openPayday(opts = {}) {
     if (data.cop) st.addTx({ type: 'income', amount: data.cop, account: data.recv, category: 'sueldo', item: 'sueldo', date: data.date, note: `Pago Deel ${periodLabel(p)}`, usd: toNU, rate, trm: data.trm, deelFee: data.fee, payday: pid });
     if (data.arqUSD) st.addTx({ type: 'income', amount: data.arqGot || data.arqUSD, account: 'arq', category: 'sueldo', item: 'sueldo', date: data.date, note: `Pago Deel ${periodLabel(p)} (directo a ARQ)`, usd: data.arqUSD, rate: rate || st.usdRate(), trm: data.trm, fee: data.arqUSD - (data.arqGot || data.arqUSD), payday: pid });
     const m = main();
+    const goal = S.pockets.find((x) => x.main && !x.archived);
     // Sobrantes → meta principal
     for (const [id, on] of Object.entries(data.leftovers)) {
       const v = st.pocketBalance(id);
-      if (on && m && v > 0) st.addTx({ type: 'alloc', pocket: m.id, fromPocket: id, amount: v, date: data.date, note: 'Sobrante del mes pasado' });
+      if (on && goal && v > 0) st.addTx({ type: 'alloc', pocket: goal.id, fromPocket: id, amount: v, date: data.date, note: 'Sobrante del mes pasado' });
     }
     // Bolsillos
     for (const [id, v] of Object.entries(data.pockets)) {
       const x = st.pocket(id);
-      if (v > 0 && x && !x.archived && !x.main) st.addTx({ type: 'alloc', pocket: id, amount: v, date: data.date, savings: !!x.target, note: 'Reparto del pago' });
+      if (v > 0 && x && !x.archived && id !== m?.id) st.addTx({ type: 'alloc', pocket: id, amount: v, date: data.date, savings: !!(x.target || x.main), note: 'Reparto del pago' });
     }
     const rest = absorber();
-    if (m && rest > 0) st.addTx({ type: 'alloc', pocket: m.id, amount: rest, date: data.date, savings: true, note: 'Reparto del pago' });
+    if (m && rest > 0) st.addTx({ type: 'alloc', pocket: m.id, amount: rest, date: data.date, savings: !!m.main, note: 'Reparto del pago' });
     const transfers = [];
     if (data.giro > 0) transfers.push({ id: st.uid('tr'), from: data.recv, to: 'nequi', amount: data.giro, done: false });
     if (data.recv !== 'nu') {
@@ -222,7 +223,7 @@ export function openPayday(opts = {}) {
       if (toNu > 0) transfers.push({ id: st.uid('tr'), from: data.recv, to: 'nu', amount: toNu, done: false });
     }
     S.plans[p.key] = { giroNequi: data.giro, recv: data.recv, pockets: { ...data.pockets, ...(m ? { [m.id]: Math.max(0, rest) } : {}) }, arqUSD: data.arqUSD, incomeCOP: data.cop, transfers };
-    S.planTemplate = { arqUSD: data.arqUSD, pockets: Object.fromEntries(Object.entries(data.pockets).filter(([id]) => st.pocket(id) && !st.pocket(id).main)) };
+    S.planTemplate = { arqUSD: data.arqUSD, pockets: Object.fromEntries(Object.entries(data.pockets).filter(([id]) => st.pocket(id) && id !== m?.id && !st.pocket(id).monthly)) };
     S.settings.monthlyUSD = data.usd;
     S.settings.deelFeeUSD = data.fee;
     if (rate) S.settings.fallbackRate = Math.round(rate);
