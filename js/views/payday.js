@@ -25,7 +25,7 @@ export function openPayday(opts = {}) {
     trm: null,
     leftovers: {},
     giro: 0,
-    pockets: { ...tpl.pockets },
+    pockets: { ...tpl.pockets, ...Object.fromEntries(S.pockets.filter((x) => !x.archived && x.monthly && (!x.startPeriod || p.key >= x.startPeriod)).map((x) => [x.id, x.monthly])) },
   };
   if (data.date > todayISO()) data.date = todayISO();
   let step = 1;

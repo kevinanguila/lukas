@@ -1,5 +1,5 @@
 // Estado de la app, persistencia local y cálculos.
-import { seedState, seedCategories, seedRecurring, V1_MAP, SEED_VERSION, NEQUI_ITEMS, ANDREA_DIC } from './seed.js';
+import { seedState, seedCategories, seedRecurring, V1_MAP, SEED_VERSION, NEQUI_ITEMS, ANDREA_DIC, GAS_ITEM, AHIJADA_ITEM, DIC_POCKETS } from './seed.js';
 import { periodOf, todayISO, dueDateIn, daysBetween } from './dates.js';
 
 const KEY = 'lukas.v1';
@@ -55,6 +55,29 @@ function migrate(s) {
   // v3 → v4: diciembre 2026 trae un pago puntual a Andrea
   if (s.version < 4) {
     if (!s.recurring.some((r) => r.id === 'r_andrea_2026_12')) s.recurring.push(ANDREA_DIC());
+    s.version = 4;
+  }
+  // v4 → v5: ahijada, "Gasolina y transporte" (absorbe taxi/Uber) y bolsillos de diciembre
+  if (s.version < 5) {
+    const tr = s.categories.find((c) => c.id === 'transporte');
+    if (tr) {
+      const gi = tr.items.findIndex((i) => i.id === 'gasolina');
+      const old = tr.items[gi];
+      const neu = GAS_ITEM();
+      if (old?.cap && old.cap !== 180000) neu.cap = old.cap; // respeta un tope que hayas cambiado
+      if (gi >= 0) tr.items[gi] = neu; else tr.items.unshift(neu);
+      tr.items = tr.items.filter((i) => i.id !== 'taxi');
+      for (const t of s.transactions) if (t.category === 'transporte' && t.item === 'taxi') t.item = 'gasolina';
+    }
+    const fam = s.categories.find((c) => c.id === 'familia');
+    if (fam && !fam.items.some((i) => i.id === 'ahijada')) fam.items.splice(1, 0, AHIJADA_ITEM());
+    for (const pk of DIC_POCKETS()) if (!s.pockets.some((x) => x.id === pk.id)) s.pockets.push(pk);
+    const nav = s.pockets.find((x) => x.id === 'p_navidad');
+    if (nav) nav.note = 'Regalos (incluye el de tu ahijada)';
+    s.planTemplate = s.planTemplate || { arqUSD: 0, pockets: {} };
+    s.planTemplate.pockets = { ...s.planTemplate.pockets, p_standby: 0, p_medellin: 500000, p_navidad: 400000, p_frias: 500000, p_cumple: 300000 };
+    if (s.settings.disponible === 550000) s.settings.disponible = 400000;
+    for (const w of Object.keys(s.learned || {})) if (s.learned[w] === 'transporte/taxi') s.learned[w] = 'transporte/gasolina';
     s.version = SEED_VERSION;
   }
   return s;
@@ -104,6 +127,11 @@ export const activeAccounts = () => state.accounts.filter((a) => !a.hidden).sort
 // Tipos: expense, income, transfer, alloc (mover plata a/desde un bolsillo virtual)
 export function addTx(tx) {
   const t = { id: uid('tx'), date: todayISO(), createdAt: Date.now(), ...tx };
+  // Gastos de un detalle con bolsillo propio (ej. Ahijada) salen de ese bolsillo
+  if (t.type === 'expense' && !t.pocket && t.item) {
+    const linked = state.pockets.find((p) => !p.archived && p.linkItem === t.item);
+    if (linked) t.pocket = linked.id;
+  }
   state.transactions.push(t);
   learnFrom(t);
   save();

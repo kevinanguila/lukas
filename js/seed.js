@@ -11,7 +11,16 @@ export const BLOCKS = {
   disp: { id: 'disp', name: 'Disponible', short: 'Disponible', color: 'var(--ring-teal)', hint: 'Tu plata sin culpa' },
 };
 
-export const SEED_VERSION = 4;
+export const SEED_VERSION = 5;
+
+// v5: ahijada (bolsillo que se acumula, $100.000/mes desde enero), "Gasolina y transporte" y bolsillos de diciembre
+export const GAS_ITEM = () => ({ id: 'gasolina', name: 'Gasolina y transporte', emoji: '⛽', keywords: ['gasolina', 'tanqueo', 'tanquear', 'tanquee', 'tanqueé', 'tanquie', 'tankie', 'tankee', 'gasolinera', 'terpel', 'primax', 'combustible', 'echar gasolina', 'uber', 'didi', 'taxi', 'indriver', 'indrive', 'cabify', 'carrera', 'transporte', 'bus', 'transmetro', 'buseta', 'colectivo'], cap: 220000, account: 'nu' });
+export const AHIJADA_ITEM = () => ({ id: 'ahijada', name: 'Ahijada', emoji: '👧', keywords: ['ahijada', 'mi ahijada', 'la niña', 'padrino'] });
+export const DIC_POCKETS = () => [
+  { id: 'p_ahijada', name: 'Ahijada', emoji: '👧', account: 'nu', target: 0, deadline: null, monthly: 100000, startPeriod: '2027-01', linkItem: 'ahijada', note: 'Su plata: planes, detalles o lo que necesite. Lo que no se gaste se acumula pa\' ella' },
+  { id: 'p_frias', name: 'Frías y fiestas', emoji: '🍻', account: 'nu', target: 500000, deadline: '2026-12-31', note: 'Salidas, trago, el 24 y el 31' },
+  { id: 'p_cumple', name: 'Cumpleaños', emoji: '🎂', account: 'nu', target: 300000, deadline: '2026-12-28', note: 'Tu cumple: llega con plata y sin contar pesos' },
+];
 
 // Pago puntual de diciembre 2026 (aparece solo en ese mes)
 export const ANDREA_DIC = () => ({ id: 'r_andrea_2026_12', name: 'Andrea', amount: 144000, account: 'nu', category: 'creditos', item: null, day: null, active: true, once: '2026-12', note: 'Solo este mes' });
@@ -46,6 +55,7 @@ export function seedCategories() {
     ]),
     cat('familia', 'Familia', 'comp', '💛', [
       it('mama', 'Mamá', '💛', ['mamá', 'mama', 'vieja', 'cucha', 'madre', 'jefa']),
+      AHIJADA_ITEM(),
       it('familia_otro', 'Otros familiares', '👨‍👩‍👧', ['sobrina', 'sobrinas', 'hermano', 'hermana', 'papá', 'papa', 'abuela', 'tia', 'tía', 'primo', 'prima']),
     ]),
     cat('seguridad', 'Seguridad social', 'comp', '🧓', [
@@ -57,10 +67,9 @@ export function seedCategories() {
 
     // ---------- Gastos (necesarios, con tope) ----------
     cat('transporte', 'Transporte', 'gastos', '🚗', [
-      it('gasolina', 'Gasolina', '⛽', ['gasolina', 'tanqueo', 'tanquear', 'tanquee', 'tanqueé', 'tanquie', 'tankie', 'tankee', 'gasolinera', 'terpel', 'primax', 'combustible', 'echar gasolina'], { cap: 180000, account: 'nu' }),
+      GAS_ITEM(),
       it('lavada', 'Lavada del carro', '🚿', ['lavada', 'lavar el carro', 'lavadero', 'lave el carro', 'lavé el carro', 'lavaron'], { cap: 40000, account: 'nu' }),
       it('pateos', 'Pateos', '🛵', ['pateo', 'pateos', 'mototaxi', 'moto']),
-      it('taxi', 'Taxi / Uber / bus', '🚕', ['uber', 'didi', 'taxi', 'bus', 'transmetro', 'indriver', 'indrive', 'cabify', 'buseta', 'colectivo']),
       it('carro', 'Peajes, parqueo y taller', '🅿️', ['peaje', 'parqueadero', 'parqueo', 'taller', 'mecanico', 'mecánico', 'llanta', 'aceite', 'soat', 'tecnomecanica', 'tecnomecánica', 'revision']),
     ]),
     cat('mercado', 'Mercado', 'gastos', '🛒', [
@@ -133,7 +142,7 @@ export function seedState() {
       name: 'Kevin',
       pin: null, // { salt, hash }
       lastBackup: null,
-      disponible: 550000,
+      disponible: 400000,
       disponibleAccount: 'nu', // dónde vive el Disponible
       nequiTarget: 250000, // colchón que Nequi debe tener siempre
       fallbackRate: 3067, // COP por USD, se actualiza con cada pago
@@ -156,12 +165,13 @@ export function seedState() {
       { id: 'p_mudanza', name: 'Mudanza', emoji: '📦', account: 'nu', target: 0, deadline: '2027-01-15', main: true, note: 'Itagüí o Envigado · por ahora también es tu emergencia' },
       { id: 'p_standby', name: 'Stand-by', emoji: '⏸️', account: 'nu', target: 0, deadline: null, periodic: true, note: 'Planes por definir. Lo que sobre se va a la mudanza' },
       { id: 'p_medellin', name: 'Medellín', emoji: '🚠', account: 'nu', target: 500000, deadline: '2026-12-05', note: 'Todo pago: esto es pa\' gastar allá' },
-      { id: 'p_navidad', name: 'Navidad', emoji: '🎄', account: 'nu', target: 400000, deadline: '2026-12-24', note: 'Regalos pedidos con tiempo' },
+      { id: 'p_navidad', name: 'Navidad', emoji: '🎄', account: 'nu', target: 400000, deadline: '2026-12-24', note: 'Regalos (incluye el de tu ahijada)' },
+      ...DIC_POCKETS(),
     ],
     // Plantilla del reparto del día de pago (montos sugeridos)
     planTemplate: {
       arqUSD: 0,
-      pockets: { p_standby: 600000, p_medellin: 500000, p_navidad: 400000 },
+      pockets: { p_standby: 0, p_medellin: 500000, p_navidad: 400000, p_frias: 500000, p_cumple: 300000 },
     },
     plans: {}, // por periodo
     transactions: [],
