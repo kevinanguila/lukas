@@ -36,7 +36,10 @@ export function openPayday(opts = {}) {
   const nequiNeed = () => (dispNU() ? Math.max(0, (S.settings.nequiTarget || 0) - Math.max(0, st.balance('nequi'))) : st.commitmentsFor('nequi') + S.settings.disponible);
   const capsNU = () => st.allItems().filter(({ cat, item }) => cat.block !== 'ingreso' && item.cap && (item.account || 'nu') === 'nu').reduce((a, { item }) => a + item.cap, 0);
   const main = () => st.absorberPocket(p);
-  const others = () => S.pockets.filter((x) => x.id !== main()?.id && !x.archived && x.account === 'nu').sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0));
+  // Solo los bolsillos que aplican este mes: la meta principal, los de aporte mensual ya vigente y los que tengan monto en la plantilla
+  const others = () => S.pockets.filter((x) => x.id !== main()?.id && !x.archived && x.account === 'nu'
+    && (x.main || (x.monthly && (!x.startPeriod || p.key >= x.startPeriod)) || (tpl.pockets?.[x.id] > 0) || (data.pockets[x.id] > 0)))
+    .sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0));
   const compNU = () => st.commitmentsFor('nu');
   const recvName = () => st.account(data.recv)?.name || 'NU';
   const keep = () => (data.recv === 'nu' ? 0 : data.keep);
@@ -65,6 +68,7 @@ export function openPayday(opts = {}) {
           <div class="field"><label>En pesos (USD)</label><input disabled value="${formatInput(String(toNU).replace('.', ','), 'USD')}" id="tonu"/></div>
         </div>
         <div class="field mt8"><label>¿A qué cuenta llegaron los pesos?</label><select id="recv">${st.activeAccounts().filter((a) => a.currency === 'COP').map((a) => `<option value="${a.id}" ${a.id === data.recv ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
+        <p class="tiny muted ${data.recv === 'bancolombia' ? '' : 'hidden'}" id="bcwarn" style="margin:6px 8px 0;color:#b34a00">Ojo: Bancolombia ya no es exenta. Pasar la plata a NU te cobra ~4x1000. Si llegó a NU, cámbialo aquí.</p>
         <div class="field mt8"><label>Lo que llegó en pesos (COP)</label><input inputmode="numeric" data-amount="COP" id="cop" value="${data.cop ? formatInput(String(data.cop)) : ''}" placeholder="Ej: 5.000.000"/></div>
         <div class="field mt8 ${data.arqUSD ? '' : 'hidden'}" id="arqgotwrap"><label>Lo que llegó a ARQ (USD, después de comisión)</label><input inputmode="decimal" data-amount="USD" id="arqgot" value="${data.arqGot ? formatInput(String(data.arqGot).replace('.', ','), 'USD') : ''}"/></div>
         <div class="field mt8"><label>Comisión de Deel (USD)</label><input inputmode="decimal" data-amount="USD" id="fee" value="${formatInput(String(data.fee).replace('.', ','), 'USD')}"/><div class="tiny muted">Al pasar 1.630 USD te cobran 22,56 (~1,4 %)</div></div>
@@ -89,6 +93,7 @@ export function openPayday(opts = {}) {
         data.fee = inputToNumber($('#fee', s.el).value, 'USD');
         data.date = $('#date', s.el).value || todayISO();
         data.recv = $('#recv', s.el).value;
+        $('#bcwarn', s.el)?.classList.toggle('hidden', data.recv !== 'bancolombia');
         const toNU2 = data.usd - data.arqUSD;
         $('#tonu', s.el).value = formatInput(String(toNU2).replace('.', ','), 'USD');
         $('#arqgotwrap', s.el).classList.toggle('hidden', !data.arqUSD);
@@ -101,6 +106,7 @@ export function openPayday(opts = {}) {
       };
       $$('input', s.el).forEach((i) => i.addEventListener('input', recalc));
       $('#date', s.el).addEventListener('change', () => { recalc(); loadTRM(); });
+      $('#recv', s.el).addEventListener('change', recalc);
       $('#arq', s.el).addEventListener('change', () => { if (data.arqUSD && !data.arqGot) { data.arqGot = Math.max(0, data.arqUSD - 3); $('#arqgot', s.el).value = formatInput(String(data.arqGot).replace('.', ','), 'USD'); } });
       const loadTRM = async () => {
         const inp = $('#trm', s.el);
@@ -165,7 +171,7 @@ export function openPayday(opts = {}) {
           <div class="row between small"><span class="muted">🧾 Lo fijo: compromisos de NU</span><span class="num">${fmt(compNU())}</span></div>
           <div class="row between small mt8"><span class="muted">🧾 Lo fijo: mercado, transporte e imprevistos</span><span class="num">${fmt(capsNU())}</span></div>
           ${dispNU() ? `<div class="row between small mt8"><span class="muted">🟢 Día a día (${fmt(dispNU() / 4)} por semana)</span><span class="num">${fmt(dispNU())}</span></div>` : ''}
-          ${others().map((x) => `<div class="field mt8" style="background:var(--fog)"><label>${x.emoji} ${esc(x.name)}${x.target ? ` · meta ${fmtShort(x.target)}, lleva ${fmtShort(st.pocketBalance(x.id))}` : ''}</label><input inputmode="numeric" data-amount="COP" data-pk="${x.id}" value="${data.pockets[x.id] ? formatInput(String(data.pockets[x.id])) : ''}" placeholder="0"/></div>`).join('')}
+          ${others().map((x) => `<div class="field mt8" style="background:var(--fog)"><label>${x.emoji} ${esc(x.name)} · <strong>le metes este mes</strong></label><input inputmode="numeric" data-amount="COP" data-pk="${x.id}" value="${data.pockets[x.id] ? formatInput(String(data.pockets[x.id])) : ''}" placeholder="0"/><div class="tiny muted">Ya tiene ${fmt(st.pocketBalance(x.id))}${x.target ? ` de ${fmtShort(x.target)}` : ''}. Queda en <span data-after="${x.id}">${fmt(st.pocketBalance(x.id) + (data.pockets[x.id] || 0))}</span>. ¿No cuadra? Corrígelo en Plan › Bolsillos.</div></div>`).join('')}
           ${m ? `<div class="row between mt12" style="padding-top:10px;border-top:1px solid var(--pebble)"><span><strong>${m.emoji} ${esc(m.name)}</strong><br><span class="tiny muted">${m.main ? 'Recibe lo que quede' : 'Recibe lo que quede · tú decides en qué se va'}</span></span><strong class="num h3" id="rest" style="color:${rest < 0 ? 'var(--ring-orange)' : 'var(--ink)'}">${fmt(rest)}</strong></div>` : ''}
         </article>
 
@@ -178,6 +184,7 @@ export function openPayday(opts = {}) {
         data.giro = inputToNumber($('#giro', s.el).value);
         if ($('#keep', s.el)) data.keep = inputToNumber($('#keep', s.el).value);
         $$('[data-pk]', s.el).forEach((i) => (data.pockets[i.dataset.pk] = inputToNumber(i.value)));
+        $$('[data-after]', s.el).forEach((e) => (e.textContent = fmt(st.pocketBalance(e.dataset.after) + (data.pockets[e.dataset.after] || 0))));
         const r = absorber();
         const el = $('#rest', s.el);
         if (el) { el.textContent = fmt(r); el.style.color = r < 0 ? 'var(--ring-orange)' : 'var(--ink)'; }

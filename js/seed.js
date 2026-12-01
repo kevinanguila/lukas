@@ -11,7 +11,7 @@ export const BLOCKS = {
   disp: { id: 'disp', name: 'Día a día', short: 'Día a día', color: 'var(--ring-teal)', hint: 'Tu plata sin culpa, por semana' },
 };
 
-export const SEED_VERSION = 6;
+export const SEED_VERSION = 7; // v7: sale el stand-by (lo reemplaza Diciembre)
 
 // v6: simplificación. 4 sobres: Mudanza · Lo fijo · Día a día · Diciembre
 export const DIC_GUIDE = [
@@ -172,14 +172,13 @@ export function seedState() {
     // Bolsillos virtuales (viven dentro de una cuenta real)
     pockets: [
       { id: 'p_mudanza', name: 'Mudanza', emoji: '📦', account: 'nu', target: 0, deadline: '2027-01-15', main: true, note: 'Itagüí o Envigado · por ahora también es tu emergencia' },
-      { id: 'p_standby', name: 'Stand-by', emoji: '⏸️', account: 'nu', target: 0, deadline: null, periodic: true, note: 'Planes por definir. Lo que sobre se va a la mudanza' },
       ...DIC_POCKETS().filter((x) => x.id === 'p_ahijada'),
       DICIEMBRE_POCKET(),
     ],
     // Plantilla del reparto del día de pago (montos sugeridos)
     planTemplate: {
       arqUSD: 0,
-      pockets: { p_standby: 0, p_mudanza: 1000000 },
+      pockets: { p_mudanza: 1000000 },
     },
     plans: {}, // por periodo
     transactions: [],

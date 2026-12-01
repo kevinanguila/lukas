@@ -235,6 +235,8 @@ function editPocket(pid) {
   const s = sheet(`
     <h3 class="sheet-title">${pid ? 'Editar bolsillo' : 'Nuevo bolsillo.'}</h3>
     <div class="field-row"><div class="field" style="max-width:90px"><label>Emoji</label><input id="em" value="${esc(x.emoji)}" maxlength="4"/></div><div class="field" style="margin-top:0"><label>Nombre</label><input id="nm" value="${esc(x.name)}" placeholder="Ej: Viaje a Europa"/></div></div>
+    ${pid ? `<div class="field mt8"><label>Saldo real hoy</label><input inputmode="numeric" data-amount="COP" id="bal" value="${formatInput(String(Math.max(0, st.pocketBalance(pid))))}"/><div class="tiny muted">Si sacaste plata de aquí (ej. un SOS), escribe lo que hay de verdad.</div></div>
+    <label class="field row between mt8 hidden" id="spentRow"><span>Esa plata se gastó<br><span class="tiny muted">Encendido: se anota como gasto (imprevisto). Apagado: vuelve a quedar libre en ${esc(st.account(x.account)?.name)}</span></span><span class="switch"><input type="checkbox" id="spent" checked/><span></span></span></label>` : ''}
     <div class="field mt8"><label>Meta (opcional)</label><input inputmode="numeric" data-amount="COP" id="tg" value="${x.target ? formatInput(String(x.target)) : ''}" placeholder="0"/></div>
     <div class="field-row mt8">
       <div class="field"><label>Fecha límite</label><input type="date" id="dl" value="${x.deadline || ''}"/></div>
@@ -246,9 +248,21 @@ function editPocket(pid) {
     <button class="btn btn-primary btn-block mt16" id="ok">Guardar</button>
     ${pid ? `<button class="btn btn-danger btn-block mt8" id="arch">Archivar bolsillo</button>` : ''}`);
   bindAmountInputs(s.el);
+  const balEl = $('#bal', s.el);
+  balEl?.addEventListener('input', () => $('#spentRow', s.el).classList.toggle('hidden', !(inputToNumber(balEl.value) < st.pocketBalance(pid))));
   $('#ok', s.el).addEventListener('click', () => {
     const name = $('#nm', s.el).value.trim();
     if (!name) { toast('Ponle nombre.'); return; }
+    if (balEl) {
+      const want = inputToNumber(balEl.value), cur = st.pocketBalance(pid), diff = want - cur;
+      if (diff > 0) {
+        if (diff > st.freeInAccount(x.account)) { toast(`Solo hay ${fmt(Math.max(0, st.freeInAccount(x.account)))} libres en ${st.account(x.account)?.name}.`); return; }
+        st.addTx({ type: 'alloc', pocket: pid, amount: diff, note: 'Ajuste de saldo' });
+      } else if (diff < 0) {
+        if ($('#spent', s.el).checked) st.addTx({ type: 'expense', amount: -diff, account: x.account, category: 'imprevistos', item: 'imprevisto', pocket: pid, note: `Saqué de ${x.name}` });
+        else st.addTx({ type: 'alloc', pocket: null, fromPocket: pid, amount: -diff, note: 'Ajuste de saldo' });
+      }
+    }
     const data = { name, emoji: $('#em', s.el).value || '🎯', target: inputToNumber($('#tg', s.el).value), deadline: $('#dl', s.el).value || null, account: $('#acc', s.el).value, note: $('#nt', s.el).value.trim(), main: $('#mn', s.el).checked, periodic: $('#pr', s.el).checked };
     if (data.main) S.pockets.forEach((o) => (o.main = false));
     if (pid) Object.assign(x, data);

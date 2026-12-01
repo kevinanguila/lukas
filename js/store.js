@@ -108,6 +108,20 @@ function migrate(s) {
     const tp = { ...s.planTemplate.pockets };
     for (const id of ['p_medellin', 'p_navidad', 'p_frias', 'p_cumple', 'p_diciembre']) delete tp[id];
     s.planTemplate.pockets = { ...tp, p_standby: 0, p_mudanza: 1000000 };
+    s.version = 6;
+  }
+  if (s.version < 7) {
+    const sb = s.pockets.find((x) => x.id === 'p_standby');
+    if (sb && !sb.archived) {
+      let bal = 0;
+      for (const t of s.transactions) {
+        if (t.type === 'alloc') { if (t.pocket === 'p_standby') bal += t.amount; if (t.fromPocket === 'p_standby') bal -= t.amount; }
+        if (t.type === 'expense' && t.pocket === 'p_standby') bal -= t.amount;
+      }
+      if (bal > 0) s.transactions.push({ id: 'tx_v7_standby', type: 'alloc', pocket: null, fromPocket: 'p_standby', amount: bal, date: new Date().toISOString().slice(0, 10), createdAt: Date.now(), note: 'Stand-by cerrado' });
+      sb.archived = true;
+    }
+    if (s.planTemplate?.pockets) delete s.planTemplate.pockets.p_standby;
     s.version = SEED_VERSION;
   }
   return s;
@@ -268,7 +282,7 @@ export function capsTotal(block = null) {
 export function spentByItem(p) {
   const out = {};
   for (const t of txInPeriod(p)) {
-    if (t.type !== 'expense' || t.adjust) continue;
+    if (t.type !== 'expense' || t.adjust || t.pocket) continue; // lo que sale de un bolsillo no gasta topes
     const k = `${t.category}/${t.item || ''}`;
     out[k] = (out[k] || 0) + toCOP(t.amount, account(t.account)?.currency);
   }
