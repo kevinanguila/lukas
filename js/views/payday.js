@@ -264,23 +264,48 @@ export function openGiro(fresh = false) {
       <h1 style="margin:8px 4px">${fresh ? esc(phrase('good')) : 'El reparto.'}</h1>
       <p class="muted" style="margin:6px 4px 16px">${fresh ? 'Reparto guardado. Los bolsillos de NU ya quedaron apartados.' : ''} ${pend ? `Te falta${pend > 1 ? 'n' : ''} ${pend} transferencia${pend > 1 ? 's' : ''}. Márcala${pend > 1 ? 's' : ''} cuando la${pend > 1 ? 's' : ''} hagas:` : '¡Todas las transferencias hechas!'}</p>
       <article class="card tight"><ul class="list">
-        ${plan.transfers.map((t) => `<li class="li ${t.done ? 'done' : ''}"><button class="check ${t.done ? 'on' : ''}" data-tr="${t.id}">${icon('check', 16)}</button><div class="grow"><div class="ttl">${esc(st.account(t.from)?.name)} → ${esc(st.account(t.to)?.name)}</div><div class="tiny muted">Por Bre-B, gratis e inmediato</div></div><span class="amount">${fmt(t.amount)}</span></li>`).join('')}
+        ${plan.transfers.map((t) => {
+          const paid = t.paid || (t.done ? t.amount : 0);
+          const gmf = st.account(t.from)?.id === 'bancolombia' ? ' · paga 4x1000 (~' + fmt(t.amount * 0.004) + ')' : ' · por llave';
+          return `<li class="li ${t.done ? 'done' : ''}"><button class="check ${t.done ? 'on' : paid ? 'part' : ''}" data-tr="${t.id}">${icon('check', 16)}</button><div class="grow"><div class="ttl">${esc(st.account(t.from)?.name)} → ${esc(st.account(t.to)?.name)}</div><div class="tiny muted">${paid && !t.done ? `Van ${fmt(paid)} · faltan ${fmt(t.amount - paid)}` : gmf.slice(3)}</div></div><span class="amount">${fmt(t.amount)}</span></li>`;
+        }).join('')}
+      </ul></article>
+      <p class="tiny muted" style="margin:8px 12px 0">¿Lo pasaste en partes (ej. por el tope de $3 M al día)? Toca el círculo y escribe cuánto pasaste esta vez.</p>
+      <article class="card tight ${plan.arqUSD ? 'mt8' : 'hidden'}"><ul class="list">
         ${plan.arqUSD ? `<li class="li done"><span class="check on">${icon('check', 16)}</span><div class="grow"><div class="ttl">Deel → ARQ</div><div class="tiny muted">Ya registrado</div></div><span class="amount">${fmt(plan.arqUSD, 'USD')}</span></li>` : ''}
       </ul></article>
       <button class="btn btn-secondary btn-block mt16" data-close>Cerrar</button>`);
     s.el.querySelectorAll('[data-tr]').forEach((b) => b.addEventListener('click', () => {
       const t = plan.transfers.find((x) => x.id === b.dataset.tr);
+      t.paid = t.paid || (t.done ? t.amount : 0);
+      t.txIds = t.txIds || (t.txId ? [t.txId] : []);
       if (t.done) {
-        if (t.txId) st.deleteTx(t.txId);
-        t.done = false; t.txId = null;
-      } else {
-        const tx = st.addTx({ type: 'transfer', amount: t.amount, account: t.from, toAccount: t.to, toAmount: t.amount, note: 'Reparto del pago', date: todayISO() < p.start ? p.start : todayISO() });
-        t.done = true; t.txId = tx.id;
-        toast(phrase('paid'));
+        t.txIds.forEach((id) => st.deleteTx(id));
+        t.done = false; t.txId = null; t.txIds = []; t.paid = 0;
+        st.save(); draw(); nav.refresh();
+        return;
       }
-      st.save();
-      draw();
-      nav.refresh();
+      const left = t.amount - t.paid;
+      const q = sheet(`
+        <h3 class="sheet-title">${esc(st.account(t.from)?.name)} → ${esc(st.account(t.to)?.name)}</h3>
+        <p class="small muted" style="margin:0 4px">¿Cuánto pasaste esta vez? ${t.paid ? `Ya van ${fmt(t.paid)}.` : ''} Faltan ${fmt(left)}.</p>
+        <div class="amount-input"><input inputmode="numeric" data-amount="COP" id="v" value="${formatInput(String(left))}"/><div class="cur">COP</div></div>
+        <button class="btn btn-primary btn-block" id="ok">Listo, lo pasé</button>`);
+      bindAmountInputs(q.el);
+      $('#ok', q.el).addEventListener('click', () => {
+        const v = Math.min(left, inputToNumber($('#v', q.el).value));
+        if (!v) return;
+        const tx = st.addTx({ type: 'transfer', amount: v, account: t.from, toAccount: t.to, toAmount: v, note: 'Reparto del pago', date: todayISO() < p.start ? p.start : todayISO() });
+        t.txIds.push(tx.id); t.txId = tx.id; t.paid += v;
+        t.done = t.paid >= t.amount * 0.99; // si faltan pesitos por el 4x1000, igual queda listo
+        // El 4x1000 que cobra Bancolombia también se anota, pa' que el saldo cuadre
+        if (t.from === 'bancolombia') st.addTx({ type: 'expense', amount: Math.round(v * 0.004), account: 'bancolombia', category: 'imprevistos', item: 'imprevisto', note: '4x1000 Bancolombia', adjust: true, parentId: tx.id });
+        st.save();
+        q.close();
+        toast(t.done ? phrase('paid') : `Van ${fmt(t.paid)}. Faltan ${fmt(t.amount - t.paid)}.`);
+        draw();
+        nav.refresh();
+      });
     }));
   };
   draw();

@@ -112,7 +112,7 @@ export function adviceList() {
   const plan = S.plans[p.key];
   const pendTr = plan?.transfers ? plan.transfers.filter((t) => !t.done) : plan && !plan.steps?.giro && plan.giroNequi > 0 ? [{ from: 'nu', to: 'nequi', amount: plan.giroNequi }] : [];
   if (st.paydayDone(p) && pendTr.length) {
-    add({ id: 'giro', level: 'action', prio: 95, title: pendTr.length > 1 ? `Faltan ${pendTr.length} transferencias.` : 'Falta una transferencia.', text: pendTr.map((t) => `${st.account(t.from)?.name} → ${st.account(t.to)?.name}: ${fmt(t.amount)}`).join(' · ') + '. Cuando las hagas, márcalas.', action: { label: 'Ver reparto', go: 'giro' } });
+    add({ id: 'giro', level: 'action', prio: 95, title: pendTr.length > 1 ? `Faltan ${pendTr.length} transferencias.` : 'Falta una transferencia.', text: pendTr.map((t) => `${st.account(t.from)?.name} → ${st.account(t.to)?.name}: ${t.paid ? `faltan ${fmt(t.amount - t.paid)}` : fmt(t.amount)}`).join(' · ') + '. Cuando las hagas, márcalas.', action: { label: 'Ver reparto', go: 'giro' } });
   }
 
   // 2. Compromisos vencidos o por vencer
