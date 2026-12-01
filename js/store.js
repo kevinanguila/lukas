@@ -1,5 +1,5 @@
 // Estado de la app, persistencia local y cálculos.
-import { seedState, seedCategories, seedRecurring, V1_MAP, SEED_VERSION, NEQUI_ITEMS } from './seed.js';
+import { seedState, seedCategories, seedRecurring, V1_MAP, SEED_VERSION, NEQUI_ITEMS, ANDREA_DIC } from './seed.js';
 import { periodOf, todayISO, dueDateIn, daysBetween } from './dates.js';
 
 const KEY = 'lukas.v1';
@@ -50,6 +50,11 @@ function migrate(s) {
     for (const a of s.accounts) if (roles[a.id]) a.role = roles[a.id];
     const inet = s.categories.find((c) => c.id === 'hogar')?.items?.find((i) => i.id === 'internet');
     if (inet && !inet.keywords.includes('movistar')) inet.keywords.push('movistar', 'movistar hogar');
+    s.version = 3;
+  }
+  // v3 → v4: diciembre 2026 trae un pago puntual a Andrea
+  if (s.version < 4) {
+    if (!s.recurring.some((r) => r.id === 'r_andrea_2026_12')) s.recurring.push(ANDREA_DIC());
     s.version = SEED_VERSION;
   }
   return s;
@@ -186,15 +191,18 @@ export function spentByCategory(p) {
   return out;
 }
 
+// Compromisos que aplican a un periodo: los de cada mes + los de "solo este mes"
+export const appliesTo = (r, p = currentPeriod()) => r.active && (!r.once || r.once === p.key);
+export const isPastOnce = (r) => r.once && r.once < currentPeriod().key;
 export function commitmentsTotal() {
-  return state.recurring.filter((r) => r.active).reduce((s, r) => s + r.amount, 0);
+  return state.recurring.filter((r) => appliesTo(r)).reduce((s, r) => s + r.amount, 0);
 }
 // Compromisos cuyo grupo pertenece a un bloque (p. ej. los pateos viven en Transporte → Gastos)
 export function recurringInBlock(block) {
-  return state.recurring.filter((r) => r.active && (category(r.category)?.block || 'comp') === block).reduce((s, r) => s + r.amount, 0);
+  return state.recurring.filter((r) => appliesTo(r) && (category(r.category)?.block || 'comp') === block).reduce((s, r) => s + r.amount, 0);
 }
 export function commitmentsFor(accId) {
-  return state.recurring.filter((r) => r.active && r.account === accId).reduce((s, r) => s + r.amount, 0);
+  return state.recurring.filter((r) => appliesTo(r) && r.account === accId).reduce((s, r) => s + r.amount, 0);
 }
 export function capsTotal() {
   return allItems().filter(({ cat, item }) => cat.block === 'gastos' && item.cap).reduce((s, { item }) => s + item.cap, 0);
@@ -231,7 +239,7 @@ export function checklist(p) {
   const txs = txInPeriod(p).filter((t) => t.recurring);
   const t0 = todayISO();
   return state.recurring
-    .filter((r) => r.active)
+    .filter((r) => appliesTo(r, p))
     .map((r) => {
       const paidTx = txs.filter((t) => t.recurring === r.id);
       const paid = paidTx.reduce((s, t) => s + t.amount, 0);

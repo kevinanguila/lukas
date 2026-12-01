@@ -13,7 +13,7 @@ const open = new Set(); // grupos expandidos en el presupuesto
 
 export function render(params = {}) {
   if (params.tab) { tab = params.tab; nav.params = {}; }
-  const tabs = [['budget', 'Presupuesto'], ['pockets', 'Bolsillos'], ['rec', 'Compromisos'], ['debts', 'Deudas']];
+  const tabs = [['budget', 'Presupuesto'], ['pockets', 'Bolsillos'], ['rec', 'Pagos'], ['debts', 'Deudas']];
   return `
   <section class="view">
     <header class="view-head"><div><p class="eyebrow">${periodLabel(st.currentPeriod())}</p><h1>Plan.</h1></div></header>
@@ -123,25 +123,31 @@ function pockets() {
 // ---------- Compromisos ----------
 function recurring() {
   const S = st.S();
-  const act = S.recurring.filter((r) => r.active);
-  const paused = S.recurring.filter((r) => !r.active);
+  const p = st.currentPeriod();
+  const act = S.recurring.filter((r) => r.active && !r.once);
+  const once = S.recurring.filter((r) => r.active && r.once === p.key);
+  const paused = S.recurring.filter((r) => !r.active && !r.once);
   const row = (r) => `<li><button class="li no-icon" data-rec="${r.id}"><div class="grow"><div class="ellipsis">${esc(r.name)}</div><div class="tiny muted">${esc(st.account(r.account)?.name)} · ${r.day ? `día ${r.day}` : 'día variable'}${r.note ? ` · ${esc(r.note)}` : ''}</div></div><span class="amount">${fmtShort(r.amount)}</span>${icon('chevron', 16, 'muted')}</button></li>`;
   const byAcc = st.activeAccounts().map((a) => ({ a, total: st.commitmentsFor(a.id) })).filter((x) => x.total);
   const groups = S.categories.filter((c) => act.some((r) => r.category === c.id));
   return `
     <article class="card">
-      <p class="eyebrow">Total al mes</p>
+      <p class="eyebrow">Total de ${periodLabel(p).split(' ')[0].toLowerCase()}</p>
       <div class="h2 num">${fmt(st.commitmentsTotal())}</div>
       <div class="mt8 stack gap4">${byAcc.map(({ a, total }) => `<div class="row between small"><span><span class="dot" style="background:${a.color}"></span> ${esc(a.name)}</span><span class="num">${fmt(total)}</span></div>`).join('')}</div>
     </article>
-    <div class="row between" style="margin:20px 4px 0"><span class="small muted">Agrupados por categoría</span><button class="link" data-ics>${icon('calendar', 16)} Al Calendario</button></div>
+    <div class="section-title"><h2>Solo este mes.</h2><span class="small muted num">${fmt(once.reduce((s, r) => s + r.amount, 0))}</span></div>
+    ${once.length ? `<article class="card tight"><ul class="list">${once.map(row).join('')}</ul></article>` : '<p class="small muted" style="margin:0 8px">Nada puntual este mes.</p>'}
+    <button class="btn btn-secondary btn-block mt12" data-new-once>${icon('plus', 18)} Pago o deuda solo de este mes</button>
+
+    <div class="section-title"><h2>Cada mes.</h2><button class="link" data-ics>${icon('calendar', 16)} Al Calendario</button></div>
     ${groups.map((c) => {
       const list = act.filter((r) => r.category === c.id);
       return `<div class="section-title" style="margin-top:16px"><h2 style="font-size:19px">${c.emoji} ${esc(c.name)}.</h2><span class="small muted num">${fmt(list.reduce((s, r) => s + r.amount, 0))}</span></div>
       <article class="card tight"><ul class="list">${list.map(row).join('')}</ul></article>`;
     }).join('')}
     ${paused.length ? `<div class="section-title"><h2>En pausa.</h2></div><article class="card tight"><ul class="list">${paused.map(row).join('')}</ul></article>` : ''}
-    <button class="btn btn-secondary btn-block mt16" data-new-rec>${icon('plus', 18)} Nuevo compromiso</button>
+    <button class="btn btn-secondary btn-block mt16" data-new-rec>${icon('plus', 18)} Nuevo compromiso mensual</button>
     <p class="tiny muted" style="margin:12px 8px">«Al Calendario» crea los vencimientos con día fijo en el Calendario de tu iPhone, con alarma a las 9 a. m., para que te avise aunque no abras la app.</p>
   `;
 }
@@ -259,9 +265,9 @@ function editPocket(pid) {
   });
 }
 
-function editRec(rid) {
+function editRec(rid, once = false) {
   const S = st.S();
-  const r = rid ? st.recurringItem(rid) : { name: '', amount: 0, account: 'nequi', category: 'suscripciones', item: null, day: null, active: true, note: '' };
+  const r = rid ? st.recurringItem(rid) : { name: '', amount: 0, account: 'nu', category: once ? 'creditos' : 'suscripciones', item: null, day: null, active: true, note: '', once: once ? st.currentPeriod().key : null };
   const itemOpts = (cid, sel) => `<option value="">Sin detalle</option>${(st.category(cid)?.items || []).map((i) => `<option value="${i.id}" ${i.id === sel ? 'selected' : ''}>${i.emoji} ${esc(i.name)}</option>`).join('')}`;
   const s = sheet(`
     <h3 class="sheet-title">${rid ? esc(r.name) : 'Nuevo compromiso.'}</h3>
@@ -276,6 +282,7 @@ function editRec(rid) {
     </div>
     <div class="field mt8"><label>Detalle</label><select id="it">${itemOpts(r.category, r.item)}</select></div>
     <div class="field mt8"><label>Nota</label><input id="nt" value="${esc(r.note || '')}"/></div>
+    <label class="field row between mt8"><span>Solo este mes<br><span class="tiny muted">No se repite: aparece en el checklist de ${periodLabel(st.currentPeriod()).toLowerCase()} y ya</span></span><span class="switch"><input type="checkbox" id="once" ${r.once ? 'checked' : ''}/><span></span></span></label>
     <label class="field row between mt8"><span>Activo</span><span class="switch"><input type="checkbox" id="ac" ${r.active ? 'checked' : ''}/><span></span></span></label>
     <button class="btn btn-primary btn-block mt16" id="ok">Guardar</button>
     ${rid ? `<button class="btn btn-danger btn-block mt8" id="del">Eliminar</button>` : ''}`);
@@ -286,7 +293,7 @@ function editRec(rid) {
     const amount = inputToNumber($('#am', s.el).value);
     if (!name || !amount) { toast('Falta nombre o monto.'); return; }
     const day = parseInt($('#dy', s.el).value, 10);
-    const data = { name, amount, day: day >= 1 && day <= 31 ? day : null, account: $('#acc', s.el).value, category: $('#ct', s.el).value, item: $('#it', s.el).value || null, note: $('#nt', s.el).value.trim(), active: $('#ac', s.el).checked };
+    const data = { name, amount, day: day >= 1 && day <= 31 ? day : null, account: $('#acc', s.el).value, category: $('#ct', s.el).value, item: $('#it', s.el).value || null, note: $('#nt', s.el).value.trim(), active: $('#ac', s.el).checked, once: $('#once', s.el).checked ? (r.once || st.currentPeriod().key) : null };
     if (rid) Object.assign(r, data);
     else S.recurring.push({ id: st.uid('r'), ...data });
     st.save(); s.close(); nav.refresh();
@@ -353,6 +360,7 @@ export function bind(root) {
     if (g('[data-new-pocket]')) return editPocket(null);
     if ((el = g('[data-rec]'))) return editRec(el.dataset.rec);
     if (g('[data-new-rec]')) return editRec(null);
+    if (g('[data-new-once]')) return editRec(null, true);
     if (g('[data-ics]')) return downloadICS();
     if ((el = g('[data-debt-pay]'))) return payDebt(el.dataset.debtPay);
     if ((el = g('[data-debt-edit]'))) return editDebt(el.dataset.debtEdit);

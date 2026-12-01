@@ -11,7 +11,10 @@ export const BLOCKS = {
   disp: { id: 'disp', name: 'Disponible', short: 'Disponible', color: 'var(--ring-teal)', hint: 'Tu plata sin culpa' },
 };
 
-export const SEED_VERSION = 3;
+export const SEED_VERSION = 4;
+
+// Pago puntual de diciembre 2026 (aparece solo en ese mes)
+export const ANDREA_DIC = () => ({ id: 'r_andrea_2026_12', name: 'Andrea', amount: 144000, account: 'nu', category: 'creditos', item: null, day: null, active: true, once: '2026-12', note: 'Solo este mes' });
 
 // v3: NU es la cuenta principal (exenta de 4x1000). Nequi: pateos, iCloud, HBO y un colchón fijo.
 export const NEQUI_ITEMS = ['r_pateos', 'r_icloud', 'r_hbo'];
@@ -117,6 +120,7 @@ export function seedRecurring() {
     { id: 'r_gym', name: 'Gimnasio', amount: 80000, account: 'nu', category: 'cuidado', item: 'gym', day: null, active: true },
     { id: 'r_motiladas', name: 'Motiladas', amount: 50000, account: 'nu', category: 'cuidado', item: 'motiladas', day: null, active: true, note: '2 al mes × $25.000' },
     { id: 'r_unas', name: 'Uñas', amount: 35000, account: 'nu', category: 'cuidado', item: 'unas', day: null, active: true },
+    ANDREA_DIC(),
   ];
 }
 

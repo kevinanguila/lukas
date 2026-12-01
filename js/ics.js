@@ -30,7 +30,7 @@ export function buildICS() {
   const [y, m] = t.split('-').map(Number);
   const events = [];
   // Compromisos con día fijo: evento mensual recurrente
-  for (const r of st.recurring.filter((r) => r.active && r.day)) {
+  for (const r of st.recurring.filter((r) => r.active && r.day && !r.once)) {
     let start = `${y}-${pad(m)}-${pad(Math.min(r.day, 28))}`;
     if (r.day > 28) start = `${y}-${pad(m)}-${pad(r.day)}`;
     if (start < t) {

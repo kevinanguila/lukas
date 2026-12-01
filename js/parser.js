@@ -6,7 +6,8 @@
 //   "¿me alcanza pa' salir el sábado con 100 lucas?"
 import { S } from './store.js';
 import { parseNumber } from './money.js';
-import { todayISO, addDays, iso, today } from './dates.js';
+import { todayISO, addDays, iso, today, periodOf } from './dates.js';
+const periodOfToday = () => periodOf(todayISO()).key;
 import { classify } from './brain.js';
 
 // Quita tildes pero conserva la ñ (para no confundir "uñas" con "unas")
@@ -108,7 +109,8 @@ export function guessCategory(text, type = 'expense') {
   // 2. Compromisos por nombre ("pagué el internet")
   // "Internet (Movistar hogar)" se reconoce por "internet" o por "movistar hogar"
   const recNames = (r) => [r.name, ...r.name.split(/[()]/).map((x) => x.trim()).filter((x) => x.length > 2)];
-  const rec = st.recurring.find((r) => r.active && recNames(r).some((n) => fuzzyHas(text, n)));
+  const pk = periodOfToday();
+  const rec = st.recurring.find((r) => r.active && (!r.once || r.once === pk) && recNames(r).some((n) => fuzzyHas(text, n)));
   if (rec && !wantIncome) return { category: rec.category, item: rec.item || null, recurring: rec.id };
   // 3. Palabras clave de cada detalle y de cada grupo
   let best = null;
