@@ -138,6 +138,7 @@ export function seedState() {
       nequiTarget: 250000, // colchón que Nequi debe tener siempre
       fallbackRate: 3067, // COP por USD, se actualiza con cada pago
       monthlyUSD: 1630,
+      deelFeeUSD: 22.56, // comisión fija de Deel al pasar 1.630 USD (~1,4 %)
       lastSeenPeriod: null,
       nequiGMF: true, // ¿Nequi te cobra 4x1000?
       dismissed: {},

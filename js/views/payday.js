@@ -20,6 +20,7 @@ export function openPayday(opts = {}) {
     usd: S.settings.monthlyUSD,
     arqUSD: tpl.arqUSD || 0,
     arqGot: tpl.arqUSD ? Math.max(0, tpl.arqUSD - 3) : 0,
+    fee: S.settings.deelFeeUSD ?? 22.56, // comisión de Deel en USD
     cop: 0,
     trm: null,
     leftovers: {},
@@ -66,13 +67,16 @@ export function openPayday(opts = {}) {
         <div class="field mt8"><label>¿A qué cuenta llegaron los pesos?</label><select id="recv">${st.activeAccounts().filter((a) => a.currency === 'COP').map((a) => `<option value="${a.id}" ${a.id === data.recv ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
         <div class="field mt8"><label>Lo que llegó en pesos (COP)</label><input inputmode="numeric" data-amount="COP" id="cop" value="${data.cop ? formatInput(String(data.cop)) : ''}" placeholder="Ej: 5.000.000"/></div>
         <div class="field mt8 ${data.arqUSD ? '' : 'hidden'}" id="arqgotwrap"><label>Lo que llegó a ARQ (USD, después de comisión)</label><input inputmode="decimal" data-amount="USD" id="arqgot" value="${data.arqGot ? formatInput(String(data.arqGot).replace('.', ','), 'USD') : ''}"/></div>
+        <div class="field mt8"><label>Comisión de Deel (USD)</label><input inputmode="decimal" data-amount="USD" id="fee" value="${formatInput(String(data.fee).replace('.', ','), 'USD')}"/><div class="tiny muted">Al pasar 1.630 USD te cobran 22,56 (~1,4 %)</div></div>
         <div class="field-row mt8">
           <div class="field"><label>Fecha</label><input type="date" id="date" value="${data.date}"/></div>
           <div class="field"><label>TRM del día</label><div class="row" style="gap:6px"><input inputmode="decimal" id="trm" value="${data.trm ? formatInput(String(data.trm).replace('.', ','), 'USD') : ''}" placeholder="Buscando…" data-amount="USD"/><button class="muted" id="retrm" aria-label="Buscar TRM">${icon('refresh', 18)}</button></div></div>
         </div>
         <article class="card mt12" style="padding:16px 20px">
           <div class="row between small"><span class="muted">Tasa que te dio Deel</span><strong class="num" id="rate">${rate ? fmt(rate) : '—'}</strong></div>
-          <div class="row between small mt8"><span class="muted">Se quedó Deel (spread)</span><strong class="num" id="lost">${lost > 0 ? `${fmt(lost)} · ${((lost / (toNU * data.trm)) * 100).toFixed(1)} %` : '—'}</strong></div>
+          <div class="row between small mt8"><span class="muted">Comisión de Deel</span><strong class="num" id="feeinfo">${fmt(data.fee, 'USD')}${data.trm ? ` · ${fmt(data.fee * data.trm)}` : ''}</strong></div>
+          <div class="row between small mt8"><span class="muted">Spread (tasa peor que la TRM)</span><strong class="num" id="spreadinfo">${lost > 0 && data.trm ? fmt(Math.max(0, lost - data.fee * data.trm)) : '—'}</strong></div>
+          <div class="row between small mt8"><span class="muted">Total que se quedó Deel</span><strong class="num" id="lost">${lost > 0 ? `${fmt(lost)} · ${((lost / (toNU * data.trm)) * 100).toFixed(1)} %` : '—'}</strong></div>
         </article>
         <button class="btn btn-primary btn-block mt16" id="next">Seguir</button>`);
       bindAmountInputs(s.el);
@@ -82,6 +86,7 @@ export function openPayday(opts = {}) {
         data.cop = inputToNumber($('#cop', s.el).value);
         data.arqGot = inputToNumber($('#arqgot', s.el).value, 'USD');
         data.trm = inputToNumber($('#trm', s.el).value, 'USD') || null;
+        data.fee = inputToNumber($('#fee', s.el).value, 'USD');
         data.date = $('#date', s.el).value || todayISO();
         data.recv = $('#recv', s.el).value;
         const toNU2 = data.usd - data.arqUSD;
@@ -90,6 +95,8 @@ export function openPayday(opts = {}) {
         const r = data.cop && toNU2 ? data.cop / toNU2 : 0;
         $('#rate', s.el).textContent = r ? fmt(r) : '—';
         const l = data.trm && r ? toNU2 * data.trm - data.cop : 0;
+        $('#feeinfo', s.el).textContent = `${fmt(data.fee, 'USD')}${data.trm ? ` · ${fmt(data.fee * data.trm)}` : ''}`;
+        $('#spreadinfo', s.el).textContent = l > 0 && data.trm ? fmt(Math.max(0, l - data.fee * data.trm)) : '—';
         $('#lost', s.el).textContent = l > 0 ? `${fmt(l)} · ${((l / (toNU2 * data.trm)) * 100).toFixed(1)} %` : '—';
       };
       $$('input', s.el).forEach((i) => i.addEventListener('input', recalc));
@@ -193,7 +200,7 @@ export function openPayday(opts = {}) {
     const toNU = data.usd - data.arqUSD;
     const rate = data.cop && toNU ? data.cop / toNU : null;
     const pid = st.uid('pay');
-    if (data.cop) st.addTx({ type: 'income', amount: data.cop, account: data.recv, category: 'sueldo', item: 'sueldo', date: data.date, note: `Pago Deel ${periodLabel(p)}`, usd: toNU, rate, trm: data.trm, payday: pid });
+    if (data.cop) st.addTx({ type: 'income', amount: data.cop, account: data.recv, category: 'sueldo', item: 'sueldo', date: data.date, note: `Pago Deel ${periodLabel(p)}`, usd: toNU, rate, trm: data.trm, deelFee: data.fee, payday: pid });
     if (data.arqUSD) st.addTx({ type: 'income', amount: data.arqGot || data.arqUSD, account: 'arq', category: 'sueldo', item: 'sueldo', date: data.date, note: `Pago Deel ${periodLabel(p)} (directo a ARQ)`, usd: data.arqUSD, rate: rate || st.usdRate(), trm: data.trm, fee: data.arqUSD - (data.arqGot || data.arqUSD), payday: pid });
     const m = main();
     // Sobrantes → meta principal
@@ -217,6 +224,7 @@ export function openPayday(opts = {}) {
     S.plans[p.key] = { giroNequi: data.giro, recv: data.recv, pockets: { ...data.pockets, ...(m ? { [m.id]: Math.max(0, rest) } : {}) }, arqUSD: data.arqUSD, incomeCOP: data.cop, transfers };
     S.planTemplate = { arqUSD: data.arqUSD, pockets: Object.fromEntries(Object.entries(data.pockets).filter(([id]) => st.pocket(id) && !st.pocket(id).main)) };
     S.settings.monthlyUSD = data.usd;
+    S.settings.deelFeeUSD = data.fee;
     if (rate) S.settings.fallbackRate = Math.round(rate);
     st.save();
   };

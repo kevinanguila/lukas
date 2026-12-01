@@ -154,7 +154,8 @@ export function adviceList() {
   const pay = st.txInPeriod(p).find((t) => t.type === 'income' && t.category === 'sueldo' && t.usd && t.trm && t.account !== 'arq');
   if (pay) {
     const lost = pay.usd * pay.trm - pay.amount;
-    if (lost > 0) add({ id: 'spread', level: 'info', prio: 30, title: 'Lo que se quedó Deel.', text: `Te dieron ${fmt(pay.rate)} por dólar y la TRM era ${fmt(pay.trm)}. Este mes Deel se quedó con ${fmt(lost)} (${((lost / (pay.usd * pay.trm)) * 100).toFixed(1)} %).` });
+    const feeCOP = (pay.deelFee || 0) * pay.trm;
+    if (lost > 0) add({ id: 'spread', level: 'info', prio: 30, title: 'Lo que se quedó Deel.', text: `Te dieron ${fmt(pay.rate)} por dólar y la TRM era ${fmt(pay.trm)}. Este mes Deel se quedó con ${fmt(lost)} (${((lost / (pay.usd * pay.trm)) * 100).toFixed(1)} %)${feeCOP ? `: ${fmt(feeCOP)} de comisión (US$${pay.deelFee}) y ${fmt(Math.max(0, lost - feeCOP))} de spread` : ''}.` });
   }
 
   // 11. 4x1000 en Nequi

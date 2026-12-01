@@ -119,7 +119,8 @@ function paydayWhen() {
 
 function dollar() {
   const pay = st.S().transactions.filter((t) => t.type === 'income' && t.rate && t.usd).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-  if (!pay) return `Todavía no has registrado un pago con dólares. Uso ${fmt(st.usdRate())} por dólar como referencia. El día del ¡Yaca! busco la TRM oficial y te digo cuánto se quedó Deel.`;
+  const fee = st.S().settings.deelFeeUSD;
+  if (!pay) return `${fee ? `Deel te cobra US$${fee} de comisión al pasar el sueldo (~${((fee / (st.S().settings.monthlyUSD || 1630)) * 100).toFixed(1)} %), más el spread de la tasa. ` : ''}Todavía no has registrado un pago con dólares. Uso ${fmt(st.usdRate())} por dólar como referencia. El día del ¡Yaca! busco la TRM oficial y te digo cuánto se quedó Deel.`;
   const lost = pay.trm ? pay.usd * pay.trm - pay.amount : null;
   return `En tu último pago (${fmtDate(pay.date)}) Deel te dio ${fmt(pay.rate)} por dólar${pay.trm ? ` y la TRM era ${fmt(pay.trm)}: se quedó ${fmt(lost)} (${((lost / (pay.usd * pay.trm)) * 100).toFixed(1)} %)` : ''}. Yo no tengo el dólar en vivo; para la del día, mírala en el Banco de la República o en tu app de Deel.`;
 }
