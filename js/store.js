@@ -1,5 +1,5 @@
 // Estado de la app, persistencia local y cálculos.
-import { seedState, seedCategories, seedRecurring, V1_MAP, SEED_VERSION, NEQUI_ITEMS, ANDREA_DIC, GAS_ITEM, AHIJADA_ITEM, DIC_POCKETS, DICIEMBRE_POCKET, FIXED_GROUPS } from './seed.js';
+import { seedState, seedCategories, seedRecurring, V1_MAP, SEED_VERSION, NEQUI_ITEMS, ANDREA_DIC, GAS_ITEM, AHIJADA_ITEM, DIC_POCKETS, DICIEMBRE_POCKET, FIXED_GROUPS, HOLD_POCKET } from './seed.js';
 import { periodOf, todayISO, dueDateIn, daysBetween } from './dates.js';
 
 const KEY = 'lukas.v1';
@@ -122,6 +122,36 @@ function migrate(s) {
       sb.archived = true;
     }
     if (s.planTemplate?.pockets) delete s.planTemplate.pockets.p_standby;
+    s.version = 7;
+  }
+  // v7 → v8: Hold de $500.000 y la mudanza con $1.000.000 este mes (diciembre 2026)
+  if (s.version < 8) {
+    if (!s.pockets.some((x) => x.id === 'p_hold')) s.pockets.push(HOLD_POCKET());
+    const today = new Date().toISOString().slice(0, 10);
+    const bal = (pid) => s.transactions.reduce((b, t) => {
+      if (t.type === 'alloc') { if (t.pocket === pid) b += t.amount; if (t.fromPocket === pid) b -= t.amount; }
+      if (t.type === 'expense' && t.pocket === pid) b -= t.amount;
+      return b;
+    }, 0);
+    const move = (from, to, amount, note) => { if (amount > 0) s.transactions.push({ id: `tx_v8_${from}_${to}`, type: 'alloc', pocket: to, fromPocket: from, amount, date: today, createdAt: Date.now(), note }); };
+    const plan = s.plans?.['2026-12'];
+    if (plan) {
+      // Reparto ya guardado: mudanza con lo de este mes en $1.000.000 (no $1.500.000) y $500.000 de Diciembre al Hold
+      const putMud = s.transactions.filter((t) => t.type === 'alloc' && t.pocket === 'p_mudanza' && !t.fromPocket && t.note === 'Reparto del pago' && t.date >= '2026-12-01').reduce((a, t) => a + t.amount, 0);
+      if (putMud > 1000000) move('p_mudanza', 'p_diciembre', putMud - 1000000, 'Este mes a la mudanza solo $1.000.000');
+      if (plan.pockets) plan.pockets.p_mudanza = Math.min(plan.pockets.p_mudanza || 1000000, 1000000);
+      if (bal('p_hold') === 0 && bal('p_diciembre') >= 500000) move('p_diciembre', 'p_hold', 500000, 'Hold: por si acaso');
+      if (plan.pockets) plan.pockets.p_hold = 500000;
+    }
+    s.planTemplate = s.planTemplate || { arqUSD: 0, pockets: {} };
+    s.planTemplate.pockets = { ...s.planTemplate.pockets, p_mudanza: 1000000, p_hold: s.plans?.['2026-12'] ? 0 : 500000 };
+    // Ya pagados: Spotify, Andrea y gimnasio (si no estaban marcados este mes)
+    const dicStart = '2026-12-01', dicEnd = '2026-12-30';
+    for (const rid of ['r_spotify', 'r_andrea_2026_12', 'r_gym']) {
+      const r = s.recurring.find((x) => x.id === rid);
+      const paid = s.transactions.some((t) => t.recurring === rid && t.date >= dicStart && t.date <= dicEnd);
+      if (r && !paid && today >= dicStart && today <= dicEnd) s.transactions.push({ id: `tx_v8_${rid}`, type: 'expense', amount: r.amount, account: r.account, category: r.category, item: r.item, recurring: rid, note: r.name, date: today, createdAt: Date.now(), closes: true });
+    }
     s.version = SEED_VERSION;
   }
   return s;

@@ -1,8 +1,8 @@
 /* Lukas — sistema visual basado en el estilo de referencia de Apple:
    lienzo #f5f5f7, tarjetas blancas de 28px sin sombra, un único azul de acción. */
 :root {
-  --blue: #0071e3;
-  --link: #0066cc;
+  --blue: #d40000; /* rojo Ferrari (Rosso Corsa): color de acción */
+  --link: #b80000;
   --ring-green: #03aa49;
   --ring-orange: #ed6300;
   --ring-violet: #8668ff;
@@ -125,7 +125,7 @@ h3, .h3 { font-family: var(--font-display); font-size: 21px; line-height: 1.2; f
 .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: var(--r-pill); font-size: 12px; font-weight: 600; background: var(--concrete); color: var(--graphite); white-space: nowrap; }
 .tag.warn { background: rgba(237, 99, 0, 0.12); color: #b34a00; }
 .tag.good { background: rgba(3, 170, 73, 0.12); color: #027a35; }
-.tag.info { background: rgba(0, 113, 227, 0.1); color: var(--link); }
+.tag.info { background: rgba(212, 0, 0, 0.09); color: var(--link); }
 .tag.done { background: rgba(3, 170, 73, 0.12); color: #027a35; }
 .rings-wrap { display: flex; align-items: center; gap: 20px; }
 .legend { display: grid; gap: 8px; flex: 1; min-width: 0; }

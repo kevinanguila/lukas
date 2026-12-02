@@ -54,7 +54,7 @@ export function render() {
   </section>`;
 }
 
-export const APP_VERSION = '1.8.1';
+export const APP_VERSION = '1.9.0';
 
 // Borra la copia guardada de la app (NO tus datos) y baja la última versión
 async function forceUpdate() {
