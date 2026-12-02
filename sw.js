@@ -1,6 +1,6 @@
 // Service worker: Lukas funciona sin internet.
 // Sube VERSION cada vez que se publique un cambio para que el iPhone baje la nueva versión.
-const VERSION = 'lukas-v1.8.0';
+const VERSION = 'lukas-v1.8.1';
 const FILES = [
   './',
   './index.html',
@@ -34,7 +34,8 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // cache: 'reload' = baja todo fresco del servidor, sin usar copias guardadas del navegador
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -48,7 +49,8 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return; // TRM y demás: directo a la red
   // Red primero (para recibir actualizaciones), caché si no hay internet
   e.respondWith(
-    fetch(e.request)
+    // 'no-cache': siempre pregunta al servidor si hay versión nueva (si no cambió, responde rápido)
+    fetch(e.request, { cache: 'no-cache' })
       .then((res) => {
         const copy = res.clone();
         caches.open(VERSION).then((c) => c.put(e.request, copy));

@@ -49,8 +49,22 @@ export function render() {
     </article>
 
     <button class="btn btn-danger btn-block mt24" data-reset>Borrar todos los datos</button>
-    <p class="tiny muted center mt12">Lukas v1 · hecho a la medida pa' Kevin</p>
+    <button class="btn btn-secondary btn-block mt12" data-update>${icon('refresh', 18)} Buscar actualización</button>
+    <p class="tiny muted center mt12">Lukas v${APP_VERSION} · hecho a la medida pa' Kevin</p>
   </section>`;
+}
+
+export const APP_VERSION = '1.8.1';
+
+// Borra la copia guardada de la app (NO tus datos) y baja la última versión
+async function forceUpdate() {
+  toast('Buscando la versión nueva…');
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    await reg?.update();
+    for (const k of (await caches.keys())) await caches.delete(k);
+  } catch {}
+  setTimeout(() => location.reload(), 600);
 }
 
 export async function doBackup() {
@@ -221,6 +235,7 @@ export function bind(root) {
   const S = st.S();
   root.addEventListener('click', async (e) => {
     const g = (x) => e.target.closest(x);
+    if (g('[data-update]')) return forceUpdate();
     if (g('[data-backup]')) return doBackup();
     if (g('[data-restore]')) return $('#file', root).click();
     if (g('[data-accounts]')) return accountsSheet();
