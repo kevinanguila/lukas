@@ -29,13 +29,40 @@ export function render() {
     <header class="view-head">
       <div>
         <p class="eyebrow">${periodLabel(p)} · ${fmtDate(p.start)} – ${fmtDate(p.end)}</p>
-        <h1>${esc(greeting().replace(/[.!]$/, ''))}.</h1>
+        <h1>${esc(/[?!]$/.test(greeting()) ? greeting() : greeting().replace(/\.$/, '') + '.')}</h1>
       </div>
       <button class="icon-btn white" data-tab="settings" aria-label="Ajustes">${icon('gear', 22)}</button>
     </header>
 
+    ${(() => {
+      const env = envelopes(p);
+      const dia = env.find((e) => e.id === 'dia');
+      const rest = env.filter((e) => e.id !== 'dia');
+      const order = ['fijo', 'especial', 'mudanza'];
+      rest.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+      const over = dia.left < 0;
+      return `
+    <article class="card card-dark">
+      <p class="eyebrow" style="color:rgba(255,255,255,.64)">🟢 Día a día · esta semana</p>
+      <div class="hero-money" style="color:${over ? '#ffb27a' : 'var(--white)'}">${over ? '−' : ''}${fmt(Math.abs(dia.left))}</div>
+      <p class="small" style="margin:4px 0 12px;color:rgba(255,255,255,.72)">${over ? 'Te pasaste esta semana: se descuenta de la próxima.' : `Pa' gastar sin culpa hasta el ${fmtDate(d.weekEnd, { weekday: true })}.`}</p>
+      <div style="height:6px;border-radius:6px;background:rgba(255,255,255,.18);overflow:hidden"><span style="display:block;height:100%;width:${Math.min(100, Math.max(0, (1 - Math.max(0, dia.left) / Math.max(1, d.weekBudget)) * 100))}%;background:var(--ring-teal)"></span></div>
+      <p class="tiny" style="margin:8px 0 0;color:rgba(255,255,255,.64)">En el mes te quedan ${fmt(Math.max(0, d.remaining))} de ${fmtShort(d.budget)}</p>
+    </article>
+
+    <div class="acc-grid mt12" style="grid-template-columns:repeat(${rest.length}, 1fr)">
+      ${rest.map((e) => `
+        <button class="acc" ${e.pocket ? `data-env-pocket="${e.pocket}"` : `data-tab="plan"`} style="padding:14px">
+          <div class="name" style="font-size:13px">${e.emoji} ${esc(e.name)}</div>
+          <div class="val" style="font-size:18px;color:${e.left < 0 ? 'var(--ring-orange)' : 'var(--ink)'}">${e.left < 0 ? '−' : ''}${fmtShort(Math.abs(e.left))}</div>
+          <div class="tiny muted">${e.spentMode ? (e.left < 0 ? 'te pasaste' : 'te queda') : 'guardado'}</div>
+          <div class="mt8">${bar(Math.min(1, Math.max(0, e.value)), e.color)}</div>
+        </button>`).join('')}
+    </div>`;
+    })()}
+
     ${top ? `
-    <article class="card lukas-card">
+    <article class="card lukas-card mt12">
       <div class="avatar">L</div>
       <div class="grow">
         <div class="row between"><strong>${esc(top.title)}</strong>${top.level !== 'action' ? `<button class="muted" data-dismiss="${top.id}" aria-label="Descartar">${icon('close', 18)}</button>` : ''}</div>
@@ -47,23 +74,6 @@ export function render() {
       </div>
     </article>` : ''}
 
-    <article class="card mt12">
-      <p class="eyebrow">Patrimonio</p>
-      <div class="hero-money">${fmt(st.netWorthCOP())}</div>
-      <p class="small muted" style="margin:4px 0 0">ARQ convertido a ${fmt(st.usdRate())} por dólar.</p>
-    </article>
-
-    <div class="section-title"><h2>Tus sobres.</h2><button class="link" data-tab="plan">Ver detalle ${icon('chevron', 16)}</button></div>
-    <article class="card" style="padding:8px 22px">
-      ${envelopes(p).map((e, i) => `
-        <div ${e.pocket ? `data-env-pocket="${e.pocket}"` : ''} style="padding:14px 0;${i ? 'border-top:1px solid var(--pebble);' : ''}${e.pocket ? 'cursor:pointer' : ''}">
-          <div class="row between"><span class="row" style="gap:8px"><span style="font-size:20px">${e.emoji}</span><strong>${esc(e.name)}</strong></span><span class="h3 num" style="color:${e.left < 0 ? 'var(--ring-orange)' : 'var(--ink)'}">${e.left < 0 ? '−' : ''}${fmt(Math.abs(e.left))}</span></div>
-          <div class="row between tiny muted" style="margin:2px 0 6px"><span>${e.spentMode ? (e.left < 0 ? 'Te pasaste' : 'Te queda') : 'Guardado'}</span><span class="right">${esc(e.sub)}</span></div>
-          ${bar(Math.min(1, Math.max(0, e.value)), e.color)}
-          ${e.pocket && st.pocket(e.pocket)?.guide ? `<p class="tiny muted" style="margin:6px 0 0">Guía: ${st.pocket(e.pocket).guide.map((g) => `${esc(g.name.split(' (')[0])} ~${fmtShort(g.amount)}`).join(' · ')}</p>` : ''}
-        </div>`).join('')}
-    </article>
-
     <div class="section-title" id="checklist"><h2>Pagos del mes.</h2><span class="small muted">${doneCount} de ${cl.length} listos</span></div>
     <article class="card tight">
       <ul class="list">
@@ -72,7 +82,7 @@ export function render() {
     </article>
     <p class="tiny muted" style="margin:8px 12px 0">Toca el círculo para marcarlo listo. Mantén presionado si pagaste un monto distinto.</p>
 
-    <div class="section-title"><h2>Cuentas.</h2></div>
+    <div class="section-title"><h2>Cuentas.</h2><span class="small muted num">Patrimonio ${fmtShort(st.netWorthCOP())}</span></div>
     <div class="acc-grid">
       ${st.activeAccounts().map((a) => `
         <button class="acc" data-acc="${a.id}">
@@ -130,6 +140,7 @@ export function bind(root) {
     const dis = e.target.closest('[data-dismiss]');
     if (dis) { dismiss(dis.dataset.dismiss); nav.refresh(); return; }
     if (e.target.closest('[data-more]')) { nav.go('chat', { advice: true }); return; }
+    if (e.target.closest('[data-env-pocket]')) { nav.go('plan', { tab: 'pockets' }); return; }
     const acc = e.target.closest('[data-acc]');
     if (acc) { nav.go('movs', { account: acc.dataset.acc }); return; }
     const row = e.target.closest('[data-tx]');
